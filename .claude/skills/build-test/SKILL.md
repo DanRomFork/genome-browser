@@ -16,6 +16,7 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 
 - API: `docker build -f deploy/api/Dockerfile -t genome-browser-api .` (staged by sbt-native-packager; runs as uid 1000; needs `DB_*` env like the local run).
 - CLI: `docker build -f deploy/cli/Dockerfile -t genome-browser-cli .` (add `--target test` for the bats image). Tools: `genome-browser` (Scala admin CLI), samtools/bgzip/tabix, node + `jbrowse` (@jbrowse/cli pinned via `deploy/cli/jbrowse/package-lock.json`; it carries a `decompress` override, see the Dockerfile comment). No entrypoint: name the command, e.g. `docker run --rm genome-browser-cli samtools --version`. Workdir and data volume: `/data`.
+- Register an imported set (normally called by import.sh): `genome-browser register-assembly /data/<accession>/<set-id>`; needs `DB_URL`/`DB_USER`/`DB_PASSWORD`, runs Flyway itself. Exit 0 registered or already registered, 1 config/DB error or usage, 2 invalid import directory (no DB access), 3 catalog conflict. Logs go to stderr; stdout is the one result line.
 
 ## Backend (run from `backend/`, the sbt root)
 
