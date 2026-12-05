@@ -16,6 +16,7 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 - Compile: `sbt compile`
 - Test: `sbt test` (munit); single suite `sbt "testOnly *FooSuite"`, single test `sbt "testOnly *FooSuite -- *test name*"`
 - Check (scalafmt incl. sbt files, scalafix `--check`, test): `sbt check`
+- Database tests (anything using `genomebrowser.testkit`) need Docker running; they start `postgres:18.7-trixie` via Testcontainers, one container per test JVM. Extend `DatabaseSuite` and use `dbTest` (each test's writes are rolled back).
 - Fix formatting and lint: `sbt fix` (scalafix runs before scalafmt; keep that order)
 - Run the API: `sbt api/run` (serves on :8080; override with `PORT` / `HOST` env vars)
 - Dev server: interactive `sbt` then `~api/reStart`; a non-interactive `sbt api/reStart` exits and kills the app

@@ -9,18 +9,21 @@ ThisBuild / Test / fork := true
 ThisBuild / javaOptions += "-Duser.timezone=UTC"
 
 lazy val root = (project in file("."))
-  .aggregate(domain, db, api, cli)
+  .aggregate(domain, testkit, db, api, cli)
   .settings(name := "genome-browser", publish / skip := true)
 
 lazy val domain = (project in file("domain"))
   .settings(libraryDependencies ++= munitTest)
 
+lazy val testkit = (project in file("testkit"))
+  .settings(libraryDependencies ++= doobie ++ flyway ++ testkitLibs)
+
 lazy val db = (project in file("db"))
-  .dependsOn(domain)
+  .dependsOn(domain, testkit % "test->compile")
   .settings(libraryDependencies ++= doobie ++ flyway ++ munitTest)
 
 lazy val api = (project in file("api"))
-  .dependsOn(db)
+  .dependsOn(db, testkit % "test->compile")
   .settings(
     libraryDependencies ++= http4s ++ logback ++ munitTest,
     Compile / guardrailTasks := List(
@@ -34,7 +37,7 @@ lazy val api = (project in file("api"))
   )
 
 lazy val cli = (project in file("cli"))
-  .dependsOn(db)
+  .dependsOn(db, testkit % "test->compile")
   .settings(libraryDependencies ++= decline ++ logback ++ munitTest)
 
 addCommandAlias("check", "; scalafmtSbtCheck; scalafmtCheckAll; scalafixAll --check; test")

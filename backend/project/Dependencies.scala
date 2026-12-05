@@ -12,6 +12,7 @@ object Dependencies {
     val munit = "1.3.6"
     val munitCatsEffect = "2.2.1"
     val logback = "1.5.38"
+    val testcontainers = "2.0.5"
   }
 
   val doobie = Seq(
@@ -42,5 +43,12 @@ object Dependencies {
   val munitTest = Seq(
     "org.scalameta" %% "munit" % V.munit % Test,
     "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect % Test
+  )
+
+  val testkitLibs = Seq(
+    "org.testcontainers" % "testcontainers-postgresql" % V.testcontainers,
+    "org.scalameta" %% "munit" % V.munit,
+    "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect,
+    "ch.qos.logback" % "logback-classic" % V.logback
   )
 }

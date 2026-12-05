@@ -8,6 +8,7 @@
   - `db/`: doobie repositories and Flyway migrations.
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
+  - `testkit/`: test-only helpers (Testcontainers Postgres, Flyway, rollback transactor, `DatabaseSuite`). `db`, `api`, `cli` depend on it as `test->compile`; never a main dependency.
 - `frontend/`: Vite, React, TypeScript. Placeholder app until F0; the day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
 - `deploy/`: placeholder only for now; Compose, nginx, Dockerfiles and `import.sh` come with the plan's B1 and B2 milestones.
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
