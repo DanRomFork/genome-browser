@@ -1,118 +1,243 @@
 # Genome Browser: Implementation Plan
 
-v0.1 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.5) and `docs/system-design.md` (v0.4). Budget: 2 weeks, one developer.
+v0.2 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/system-design.md` (v0.6). Replaces the v0.1 phase plan.
 
-Each phase after 0 runs through the `/feature` pipeline (project-manager → architect → dev → qa → code-reviewer → docs). A phase is done only when its "Done when" line holds.
+**Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
+
+**Status:** planned, not started. Tasks P.1–P.5 are the document changes in this version; P.6 and P.7 and everything in B and F are still to do.
+
+## How the work runs
+
+- One maintainer. Agents do the coding through `/feature` (project-manager → architect → dev → qa → code-reviewer → docs). Coding time is not the bottleneck. The maintainer's review and decisions, verification, and outside feedback are.
+- Each task is one `/feature` run and one commit. A task is at most about 800 lines of diff, leaves `main` green, and has its own "done when".
+- During prototyping, each task is committed straight to `main` after the local check passes. Nothing is pushed until the maintainer pushes. Once `main` is pushed (late in the prototype), GitHub Actions must be green.
+- Milestones end with a "done when" that is a CI result, a local result, or a manual check by the maintainer. Manual tasks are marked *(manual)*.
+- Test and fixture files sit under `test/` and `*.test.*` paths, so the write-scope hook lets qa write them. Tasks that add fixtures name qa explicitly. Task P.7 tightens that hook.
 
 ## Stack
 
 | Layer | Choice |
 |---|---|
-| Backend | Scala 2.13 (`-Xsource:3`), JDK 21, sbt; Cats Effect 3, http4s 0.23 (Ember), circe, doobie, Flyway, decline (CLI), Argon2id via password4j or Bouncy Castle (architect picks in phase 3) |
-| Contract | `api/openapi.yaml`, hand-written; guardrail (sbt-guardrail) generates the http4s server; openapi-typescript generates frontend types (D25) |
-| Backend tests | munit + munit-cats-effect; Testcontainers (PostgreSQL) for DB and HTTP tests |
-| Frontend | TypeScript, React, Vite, npm; `@jbrowse/react-linear-genome-view2` pinned to an exact v4 version; Vitest |
-| Import tools | Shell script with curl, bgzip/tabix (htslib), samtools, `@jbrowse/cli` (D26) |
-| Runtime | Docker Compose: nginx (mkcert HTTPS), api, postgres; `cli` as a one-off container |
+| Backend | Scala 2.13 (`-Xsource:3`), JDK 21, sbt; Cats Effect 3, http4s 0.23 (Ember), circe, doobie, Flyway, decline (CLI); password4j for Argon2id; log4cats-slf4j for the request log; sbt-native-packager (`stage` layout for the Dockerfiles) |
+| Contract | `api/openapi.yaml`, hand-written OpenAPI 3.0.3; `@redocly/cli` lint; guardrail generates the http4s server and a typed Scala test client; openapi-typescript generates frontend types; openapi-fetch makes the typed calls (D25) |
+| Backend tests | munit, munit-scalacheck, munit-cats-effect, doobie-munit; `backend/testkit` with Testcontainers PostgreSQL and Flyway; swagger-request-validator-core checks every HTTP exchange against the spec (D29) |
+| Frontend | TypeScript (strict), React 19, Vite, npm with exact pins; `@jbrowse/react-linear-genome-view2` pinned to 4.3.0; react-router; openapi-fetch; react-markdown and remark-gfm (F4); ESLint (flat config), Prettier |
+| Frontend tests | Vitest (node, and jsdom where needed), Testing Library, user-event; no MSW (a fake API is injected through context) |
+| e2e | Playwright (`e2e/`) against the full Compose stack over HTTPS |
+| Import tools | Shell script with curl, bgzip/tabix (htslib), samtools, `@jbrowse/cli`; bats for the script (D26) |
+| Runtime | Docker Compose: nginx (mkcert HTTPS locally), api, postgres; `cli` as a one-off container |
+| CI | GitHub Actions. The same jobs as the local `check-all` script (B0.4) |
+
+Not added: a config library, a metrics stack, MSW, Renovate or Dependabot (revisit monthly as grouped updates, since each bump costs review).
 
 ## Repo layout
 
 ```
 api/openapi.yaml          the contract, shared by both sides
 backend/                  sbt build
-  domain/                 pure types and rules: coordinates, Span, visibility, validation
-  db/                     doobie repositories; Flyway SQL migrations (resources/db/migration)
-  api/                    guardrail-generated server + handlers, wiring, Main
+  domain/                 pure types and rules: coordinates, Span, visibility, Markdown stripping
+  db/                     doobie repositories; Flyway SQL migrations
+  api/                    guardrail-generated server, handlers, wiring, Main
   cli/                    decline commands: register-assembly, invite, reset-link, user, comment, seed-demo
+  testkit/                Testcontainers Postgres resource, migrate-once helper, rollback helper, contract validator
 frontend/                 Vite app: embedded JBrowse view, comments plugin, auth pages
+  test/                   Vitest tests, mirroring src/
+e2e/                      Playwright specs and the JBrowse page object
+test/fixtures/            shared fixtures: tiny assembly (NCBI shape) and a second tiny set
 deploy/                   docker-compose.yml, nginx config, Dockerfiles, import.sh
+  test/                   bats tests for import.sh
 docs/
 ```
 
-Dependencies: `domain` ← `db` ← `api`, `cli`. `domain` has no effect or DB dependencies.
+Dependencies: `domain` ← `db` ← `api`, `cli`. `domain` has no effect or DB dependencies. `testkit` is a test-only dependency of `db`, `api` and `cli`.
+
+## History
+
+- **Phase 0, scaffold** (commit `3e88e2e`): sbt modules, tpolecat, scalafmt and scalafix, `/health` through guardrail, frontend type generation. Done.
+- **Phase 1, day-1 spike**: plugin, menus, adapter, search and CSP checked on a dummy track. Passed with one partial: JBrowse 4.3.0 shows widgets as a modal, so the thread panel is our own (D30). Done. Results in `docs/spike-results.md`. Its follow-ups are the tasks below.
+
+## Test strategy
+
+Summary; the decision and the critical cases are in D29.
+
+| Layer | How |
+|---|---|
+| Domain | munit and scalacheck properties |
+| Database | Testcontainers Postgres; doobie `check` on every query |
+| HTTP | In-process app, generated test client, every request and response validated against `openapi.yaml` |
+| CLI | Parsing and exit codes; services against Testcontainers |
+| `import.sh` | bats in the CLI image, against `test/fixtures/tiny` served as a local NCBI mirror |
+| Frontend | Vitest unit tests on pure modules; Testing Library component tests |
+| e2e | Playwright on the Compose stack; 10–15 golden paths; Chromium on every PR; Firefox and WebKit nightly |
+
+Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrowse's rendering, generated code, snapshots, styling.
 
 ---
 
-## Phase 0: Scaffold (½ day)
+## P: docs and housekeeping
 
-- Skeleton of the layout above; sbt modules compile; tpolecat, scalafmt and scalafix set up; `sbt check` and `sbt fix` aliases.
-- `api/openapi.yaml` with `/health` only, generating through guardrail; frontend skeleton generating types from the same file.
-- `CLAUDE.md` (layout, conventions, coordinate rule) and a rewritten `.claude/skills/build-test` (the current one belongs to another project).
-- `.gitignore` for sbt, node, IDE and `/data`.
+- **P.1** Replace the time-based framing with "one maintainer, development by agents" across the HLD, system design and this plan.
+- **P.2** Decision record D29 (test strategy and CI); reword the D17 and D23 rationale.
+- **P.3** D27 (Markdown, supersedes D16), D28 (comment edit via PATCH), D30 (own side panel).
+- **P.4** Move the returned items to [P] in the HLD scope table and the system design requirements.
+- **P.5** Rewrite this plan.
+- **P.6** Commit the spike once, so it stays in history as a reference.
+- **P.7** Tighten the agent write-scope hook: block dev from `*.test.*` and `*.spec.*` files, `.claude/**` and `CLAUDE.md`; code review checks files written from the shell.
 
-**Done when:** `sbt check` and `npm run build` pass; a change to `openapi.yaml` regenerates code on both sides.
+**Done when:** the docs match the approved re-plan; the spike is committed once (P.6); the hook is tightened (P.7).
 
-## Phase 1: Day-1 spike, go/no-go (day 1)
+## B: backend first
 
-Frontend only, dummy track and hard-coded data (system design §12):
+### B0 Backend foundation
 
-1. Plugin loads in the pinned embedded view.
-2. Rubber-band menu item gets the selected region(s), 0-based.
-3. Right-click menu item on a gene feature gets the feature and its subfeatures.
-4. Custom widget opens in the drawer (else note the fallback panel).
-5. Custom adapter fetches from a test endpoint and refetches after a write without a reload.
-6. Gene search works with a `jbrowse text-index` index.
-7. Runs under the planned CSP; record the `style-src` / `worker-src` it needs.
+- **B0.1** Shared fixtures: `test/fixtures/tiny` extended to NCBI shape (region lines, assembly report with aliases, `md5checksums.txt`, overlapping genes, two transcripts of one gene, a single-exon gene, a gene ending at the last base, minus strand); `.gitattributes` updated.
+- **B0.2** Remove the spike code from the tree (kept in history by P.6).
+- **B0.3** OpenAPI components (shared `Error` schema, cookie security scheme, shared parameters) and `@redocly/cli lint` with a pinned ruleset.
+- **B0.4** CI workflow and the local `check-all` script: backend, contract, and the existing frontend build and test jobs.
+- **B0.5** `testkit` module: Testcontainers Postgres as a `Resource`, Flyway migrate once per JVM, transaction-rollback helper.
+- **B0.6** `Main` as one resource graph: DB config, Hikari, Flyway on start, middleware (error mapping to the §4.2 body, request ID, request log line), then Ember.
+- **B0.7** `/health` pings the database; 503 when it can't.
 
-**Done when:** all seven are answered and written down in `docs/spike-results.md`. If any of 1–4 is a no, stop and rethink D1 before phase 2.
+**Done when:** `check-all` is green; the API starts and migrates against a test DB.
 
-## Phase 2: Local environment and import (days 2–3)
+### B1 Backend containers
 
-- Compose stack: nginx (mkcert certificate, `/`, `/data/` with immutable caching, `/api/v1/` proxy), postgres with `btree_gist` and `citext`, api.
-- CLI image: JRE + htslib + samtools + Node with `@jbrowse/cli` + the Scala CLI.
-- Migrations: `organism`, `assembly`, `sequence`, `annotation_set`.
-- `import.sh`: download from NCBI and verify checksums → bgzip + faidx → drop GFF3 `region` features, sort, bgzip, tabix → text index → write to a new `/data/<assembly>/<annotation_set_id>/` → call `cli register-assembly` (names and lengths from `.fai`, chromosome aliases from the assembly report). Fails before the catalog changes.
-- Endpoints: `GET /assemblies`, `GET /assemblies/{asm}/jbrowse-config`.
-- Frontend loads the config from the API and shows the view.
-- Load *Culex pipiens pallens* (GCF_016801865.2).
+- **B1.1** API image, built from the native-packager stage.
+- **B1.2** CLI image: JRE, htslib, samtools, Node with `@jbrowse/cli`, the Scala CLI; bats in its test target.
+- **B1.3** Compose with postgres, api and cli; the root README gets the start command (no web or nginx yet).
 
-**Done when:** *Culex* genes are visible and searchable by name at https://localhost.
+**Done when:** `docker compose up` gives a healthy API on localhost; the CLI image's tools run.
 
-## Phase 3: API and database (days 4–6)
+### B2 Catalog and import
 
-- `domain`: coordinate types, `Span` enforcing `0 ≤ start < end ≤ length`, thread visibility rule, comment body rules (1–10,000 chars).
-- Migrations: `app_user`, `invite`, `session`, `thread`, `anchor_version` (`int8range`, gist index on `(sequence_id, span) WHERE is_current`, unique partial index on `(thread_id, assembly_id) WHERE is_current`), `comment`.
-- Endpoints (contract first in `openapi.yaml`):
-  - `GET /assemblies/{asm}/markers` with bins above 500 threads
-  - `GET /threads/{id}`, idempotent `PUT /threads/{id}` and `PUT /threads/{id}/comments/{cid}`, `DELETE /comments/{cid}`
-  - `POST /signup`, `/login`, `/logout`, `/password-reset`; `GET` and `DELETE /me`
-- Auth: sessions in the DB (hashed IDs, 30-day idle expiry), Argon2id, `Origin` check on writes, error body format and status codes per §4.2.
-- Per-user rate limit on new comments (counted in the DB).
-- Scala CLI: `invite create`, `reset-link create`, `user list`, `comment hide`.
-- Tests (Testcontainers): coordinate edges (single base; last base of a sequence; touching but not overlapping ranges don't match); idempotent PUT (same → one row, different → 409); account deletion leaves no personal fields and shows "deleted user"; only the author can delete; anonymous reads work, anonymous writes are rejected.
+- **B2.1** `domain` coordinate types (0-based half-open `Span`; the single 1-based display helper).
+- **B2.2** Catalog migrations (`organism`, `assembly`, `sequence`, `annotation_set`) and doobie checks.
+- **B2.3** `GET /assemblies` and the contract response validator.
+- **B2.4** `GET /assemblies/{asm}/jbrowse-config`.
+- **B2.5** `register-assembly` CLI command, all or nothing.
+- **B2.6** `import.sh` file steps, with bats tests on the fixture mirror.
+- **B2.7** Import registration and re-run rules (a new directory per set; refuse to overwrite).
+- **B2.8** Culex import *(manual)*: files in `/data`, tabix queries work, `jbrowse-config` returns the set.
 
-**Done when:** all of the above pass in `sbt check`.
+**Done when:** HTTP, CLI and bats tests are green; *Culex* is imported and served by the API.
 
-## Phase 4: Comments plugin (days 7–10)
+### B3 Accounts API
 
-- API client on the generated types; cookie session.
-- Marker track adapter: `getRefNames` from the catalog, `getFeatures` from `/markers`, density bins, hover preview, refetch after a write.
-- "Comment on this range" (rubber band); rejected with a message across two regions.
-- "Comment on this feature" (right click) with a feature label; exon numbers from the transcript's 5′ end.
-- Thread panel (drawer widget, or fallback panel): read, reply, delete own comment, "[deleted]" placeholders.
-- Permalink route `/t/{id}`.
-- Minimal sign-in, sign-up (invite token, CC BY 4.0 terms) and account deletion pages.
-- One helper for 1-based display coordinates.
-- Vitest tests: exon numbering on plus and minus strands; coordinate display helper.
+- **B3.1** Schema and the password-hashing seam (Argon2id through password4j).
+- **B3.2** Sign-up, login, logout, `/me`, sessions (hashed IDs, 30-day idle expiry), `Origin` check, login rate limit.
+- **B3.3** CLI: `invite create`, `reset-link create`, `user list`.
+- **B3.4** Password reset (`POST /password-reset`) and password change (`POST /me/password`).
+- **B3.5** Delete account: anonymise in one transaction, sessions removed.
 
-**Done when:** a comment can be created, replied to, deleted and opened by link in the browser.
+**Done when:** HTTP and CLI tests are green, with contract validation; deleting an account leaves no personal fields.
 
-## Phase 5: Hardening and demo (days 11–12)
+### B4 Comments API
 
-- CSP from the spike results, HSTS, nginx per-IP login limit and body size limit.
-- `cli seed-demo` with realistic example threads.
-- *Aedes albopictus* (GCF_035046485.1) if time allows.
-- Measure bytes and requests per navigation (system design §2).
-- README: the three-command demo.
+- **B4.1** Domain rules: thread visibility, body rules (1–10,000 characters).
+- **B4.2** Thread, anchor and comment migrations (`int8range`, the gist index, the unique partial index).
+- **B4.3** `GET` and `PUT /threads/{id}`: idempotent create, 409 on a different body, 410 for deleted threads.
+- **B4.4** `PUT /threads/{id}/comments/{cid}` (reply) and `DELETE /comments/{cid}`.
+- **B4.5** Markers: bins above 500 threads, past-end clamping, range edges.
+- **B4.6** Per-user rate limit on new comments, counted in the DB.
+- **B4.7** CLI `comment hide` and the `seed-e2e` command (users and tokens printed as JSON).
+- **B4.8** Deleting an account anonymises its comments ("deleted user").
+- **B4.9** Thread list per assembly: `GET /assemblies/{asm}/threads?cursor=`.
 
-**Done when:** the demo runs from a clean checkout with three commands (start, import, seed).
+**Done when:** the critical cases in D29 pass at the domain, DB and HTTP layers; the doobie checker covers every query.
 
-## Phase 6: Buffer (days 13–14)
+### B5 Comment enrichments API
 
-Not in this plan: hosting [H] and everything marked [v2].
+- **B5.1** Edit API: `PATCH /comments/{cid}` with `expected_revision` (409 when stale) and the `comment_revision` table (D28).
+- **B5.2** Revisions endpoint: `GET /comments/{cid}/revisions`.
+- **B5.3** Markdown-stripped plain-text previews for `/markers` (a pure function in `domain`, D27).
 
-## Risks to the plan
+**Done when:** HTTP tests cover the revision 409 and the revisions endpoint; unit tests cover the Markdown stripping.
 
-- **Spike fails** (items 1–4): phase 2 onwards changes; decide before day 2.
-- **guardrail friction** (generated code vs. tpolecat warnings, http4s version): keep generated sources out of strict lint; if it blocks for more than half a day, fall back to hand-written http4s routes checked against the same `openapi.yaml`.
-- **Import tooling on Windows**: all of htslib, samtools and the JBrowse CLI run inside the CLI container, never on the host.
+### B6 Backend wrap-up
+
+- **B6.1** Audit against the D29 critical cases, including the enrichments.
+- **B6.2** `seed-demo` with realistic example threads.
+- **B6.3** *Aedes albopictus* import *(manual)*, on AalbF5 (GCF_035046485.1). Local only; never in CI.
+
+**Done when:** every critical case passes at the domain, DB and HTTP layers; the API is feature-complete for the prototype.
+
+## F: frontend
+
+### F0 Frontend foundation and e2e harness
+
+- **F0.1** Frontend tooling: ESLint, Prettier, Vitest layout under `frontend/test/`.
+- **F0.2** Web image: nginx serving the bundle.
+- **F0.3** nginx headers and limits: the spike's CSP, HSTS, immutable `/data/`, body size limit, login `limit_req`; headers asserted by test.
+- **F0.4** Playwright harness and smoke test.
+- **F0.5** JBrowse probe: automated drag-select (rubber-band menu) and right-click on a gene, on the static fixture.
+- **F0.6** e2e job in CI and in `check-all`.
+
+**Done when:** the e2e smoke test is green over HTTPS with no CSP violations; the probe passes.
+
+### F1 Genome view
+
+- **F1.1** The frontend loads the browser config from the API.
+- **F1.2** Gene search, with an e2e test ("search, then the view lands on the gene").
+- **F1.3** *Culex* searchable at https://localhost *(manual)*.
+
+**Done when:** gene search e2e is green; *Culex* is searchable at https://localhost.
+
+### F2 Account UI
+
+- **F2.1** Router; sign-up, sign-in and sign-out pages (invite token; CC BY 4.0 terms).
+- **F2.2** Reset, change-password and delete-account pages.
+- **F2.3** e2e account flow: invite, sign-up, sign-out, sign-in, delete account.
+
+**Done when:** the e2e account flow is green in CI.
+
+### F3 Comments UI
+
+- **F3.1** API seam: a `CommentsApi` interface injected through React context.
+- **F3.2** Marker track plugin: adapter, density bins, exon labels.
+- **F3.3** Own side panel, read-only (D30).
+- **F3.4** Rubber-band create ("comment on this range").
+- **F3.5** Right-click create ("comment on this feature"), with exon numbering from the 5′ end.
+- **F3.6** Reply and delete own comment.
+- **F3.7** Permalink route `/t/{id}`.
+- **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400").
+- **F3.9** Hover preview; markers refresh after a write.
+- **F3.10** e2e create flows: rubber band, right-click, dialog.
+- **F3.11** e2e reply, delete, permalink, anonymous read-only, deleted user.
+
+**Done when:** all the e2e comment flows are green in CI.
+
+### F4 Enrichments UI
+
+- **F4.1** Markdown renderer: react-markdown and remark-gfm, raw HTML off, link allowlist (D27).
+- **F4.2** Edit UI and history view, with "edited" shown.
+- **F4.3** e2e: edit, then "edited" shows and history is visible; a script-injection payload renders inert.
+
+**Done when:** the e2e edit and XSS tests are green; unit tests cover the link allowlist.
+
+### F5 Demo readiness
+
+- **F5.1** Assembly switcher, CI-tested with the second tiny fixture.
+- **F5.2** Bytes-per-navigation measurement (`e2e/test/measure/`, local only), written into the system design §2.
+- **F5.3** Nightly cross-browser workflow (Firefox and WebKit) and dependency audit.
+- **F5.4** Root README: the three-command demo (start, import, seed).
+- **F5.5** Clean-checkout dry run *(manual)*.
+
+**Done when:** a clean checkout runs the demo with three commands (start, import, seed), verified by the maintainer; the nightly run is green.
+
+---
+
+## Trade-offs of backend first
+
+- The API is built before its consumer. Mitigation: the spike already fixed the endpoint shapes (markers, ranges, feature labels). Small contract changes are allowed during F milestones, each as its own task.
+- The JBrowse automation risk (F0.5) is found late. If the probe fails, only the browser-test approach changes, not the backend.
+- Nothing visible until F1. Backend progress is shown by tests and `curl`.
+- The CSP and nginx headers are verified in F0, not at the start.
+
+## Order and review load
+
+B0 is mostly a chain. After B2.1, B2 and B3 can run side by side, and B2.6 (import) runs alongside the B2 API chain. Shared files (`openapi.yaml`, `build.sbt`, `Main.scala`, the CI workflow) force some tasks to run one after another. F milestones start after B6. The maintainer's review is the limit, so tasks stay small.
+
+## Not in this plan
+
+- Hosting [H]: domain, server, backups, HA. Triggered when the pilot lab wants hands-on access.
+- [v2]: resolving threads (not recommended for the prototype), annotation-label refresh on a new release, mentions and notifications, moderation tools, public sign-up (gated on a named moderator), ORCID and other SSO, liftover, attachments, user tracks, admin UI, web-worker rendering, scheduled annotation sync.

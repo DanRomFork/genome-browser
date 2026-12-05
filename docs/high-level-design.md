@@ -1,8 +1,10 @@
 # Genome Browser: High-Level Design
 
-Draft v0.5 · 2026-12-05 · Status: for review
+Draft v0.6 · 2026-12-05 · Status: for review
 
-Legend: **[P]** = in the 2-week prototype · **[v2]** = designed now, built later · **[open]** = undecided
+Legend: **[P]** = in the prototype · **[v2]** = designed now, built later · **[open]** = undecided · **[H]** = when hosted
+
+**Changes in v0.6:** one maintainer, with development done by AI agents, replaces the "two weeks, one developer" framing (section 1, section 11, Risk 5). The time-based plan is replaced by a pointer to `docs/implementation-plan.md`. Scope: Markdown, comment editing with history, thread list, coordinate-entry dialog, password change, request logs and health check, and *Aedes albopictus* with an assembly switcher are now [P]. Decisions D27–D30 are in `docs/system-design.md`.
 
 **Changes in v0.5:** the API service is written in Scala instead of TypeScript (system design D24); the build plan is in `docs/implementation-plan.md`.
 
@@ -22,7 +24,7 @@ Legend: **[P]** = in the 2-week prototype · **[v2]** = designed now, built late
 
 **Operator.** One lab in Japan runs the site. Anyone can contribute; contributors own their comments, which are published under CC BY 4.0.
 
-**Prototype goal.** A working demo for the pilot lab (the brief was "show us anything"). Two weeks, one developer. It runs on the developer's machine in containers and is shown by the developer. If the lab wants to try it themselves afterwards, it gets hosted then (section 7).
+**Prototype goal.** A working demo for the pilot lab (the brief was "show us anything"). One maintainer; the code is written by AI agents, so the bottleneck is the maintainer's review and verification and outside feedback, not coding time. It runs on the maintainer's machine in containers and is shown by the maintainer. If the lab wants to try it themselves afterwards, it gets hosted then (section 7).
 
 | In the prototype [P] | Later [v2] | Not planned |
 |---|---|---|
@@ -32,7 +34,8 @@ Legend: **[P]** = in the 2-week prototype · **[v2]** = designed now, built late
 | Reading without login | User-uploaded annotation tracks (BED/GFF) | Genome comparison (synteny) views |
 | Invite-only sign-up, own accounts | ORCID sign-in, other SSO | |
 | Runs locally (Docker Compose) | Public hosting; CDN in front of genome files | |
-| | Mentions, notifications, resolve, edit history, attachments | |
+| Markdown in comments (no raw HTML); editing with history; thread list per assembly; coordinate-entry dialog; password change; request IDs, request log and health check with DB ping; *Aedes albopictus* with an assembly switcher | | |
+| | Mentions, notifications, resolve, attachments | |
 | | Moderation tools; public sign-up | |
 
 ## 2. Users and roles
@@ -61,7 +64,7 @@ Organism 1──* Assembly 1──* Sequence (chromosome / contig)
 Thread 1──* AnchorVersion   (assembly, sequence, start, end, how: original | liftover, when)
 Thread 1──* Comment         (author, body, created_at)
 Thread 0..1 FeatureContext  (annotation set, feature ID, label such as "exon 3 of X"); a label, never the location
-Thread: status = visible | hidden | deleted   (from day 1, even before moderation exists)
+Thread: status = visible | hidden | deleted   (from the start, even before moderation exists)
 User *──0..1 Lab (affiliation)
 ```
 
@@ -84,7 +87,7 @@ User *──0..1 Lab (affiliation)
                      │      └─ Comments plugin                          │
                      │          • adapter → comments API (marker track) │
                      │          • ruler-selection and right-click items │
-                     │          • thread panel (widget)                 │
+                     │          • thread panel (side panel, D30)        │
                      └───────┬───────────────────────────────┬──────────┘
           byte-range GETs    │                               │ JSON / HTTPS
                      ┌───────▼─────────┐            ┌────────▼─────────┐
@@ -105,7 +108,7 @@ User *──0..1 Lab (affiliation)
 | Component | What it does |
 |---|---|
 | **Web app plus JBrowse 2** | Draws genes in the standard style (exon boxes, intron lines, strand arrows, thick coding parts). JBrowse is embedded, not rebuilt. |
-| **Comments plugin** | Shows comment markers as a track, adds "comment on this" to range selection and right-click menus, and opens a thread panel. Built on JBrowse's adapter, menu and widget plugin APIs. |
+| **Comments plugin** | Shows comment markers as a track, adds "comment on this" to range selection and right-click menus, and opens a thread panel. Built on JBrowse's adapter and menu plugin APIs; the thread panel is our own React side panel (system design D30). |
 | **Static genome files** | Assembly and annotation as indexed files that JBrowse reads in chunks over HTTP. No database involved. |
 | **API service** | Comments (threads, replies, markers for a region), accounts and invites, and a catalog of which assemblies and annotation sets exist. Written in Scala (Cats Effect, http4s), spec-first from an OpenAPI file (system design D24–D25). |
 | **PostgreSQL** | All live data. Anchors are stored as integer ranges with a range index, so "comments overlapping this region" is one indexed query. |
@@ -126,7 +129,7 @@ User *──0..1 Lab (affiliation)
 - **Genome data is static and read-only.** It scales by caching: served by nginx from disk; [v2] object storage plus a CDN so readers worldwide get nearby copies.
 - **Live data is small.** Comments and accounts sit in one PostgreSQL database. Scale-ups, in order: caching reads, then read replicas. Multi-region only if real latency or availability numbers demand it.
 - **Hosting.**
-  - **[P]** On the developer's machine with Docker Compose. Nothing in the architecture depends on where it runs.
+  - **[P]** On the maintainer's machine with Docker Compose. Nothing in the architecture depends on where it runs.
   - **When the pilot lab wants hands-on access, or in v2**: the same containers on one server, plus a domain and backups (system design §3.2 and §7). Current proposal: Hetzner Cloud in Singapore (the nearest Hetzner region to Japan), with continuous WAL archiving to Hetzner object storage, which exists only in EU regions.
   - Hetzner facts behind that proposal: Singapore plans include 0.5–5 TB of outbound traffic per month depending on the plan, and Hetzner has one datacenter in Singapore, so a standby there protects against a server failure, not a site failure.
   - Domain: genome-browser.net is free to register; register it when hosting is needed.
@@ -138,7 +141,7 @@ The pilot lab's published work (Nagoya University, Graduate School of Medicine; 
 | Order | Species | Assembly | Size | Annotation source |
 |---|---|---|---|---|
 | 1 | *Culex pipiens pallens* (northern house mosquito) | NCBI RefSeq GCF_016801865.2, chromosome-level (3 chromosomes) | ≈0.56 Gb | NCBI RefSeq |
-| 2, if time allows | *Aedes albopictus* (Asian tiger mosquito) | AalbF5, NCBI RefSeq GCF_035046485.1 (2024), chromosome-level | ≈1.34 Gb | NCBI RefSeq annotation release RS_2024_01. VectorBase's genebuild for this assembly imports the same RefSeq annotation |
+| 2 | *Aedes albopictus* (Asian tiger mosquito) | AalbF5, NCBI RefSeq GCF_035046485.1 (2024), chromosome-level | ≈1.34 Gb | NCBI RefSeq annotation release RS_2024_01. VectorBase's genebuild for this assembly imports the same RefSeq annotation |
 
 *Culex* goes first: it's under half the size. Both assemblies and annotations come from NCBI RefSeq, so one import path covers both. Loading *Aedes* as well shows that the multi-assembly design works.
 
@@ -146,7 +149,7 @@ The pilot lab's published work (Nagoya University, Graduate School of Medicine; 
 
 - **Access.** Public read; writing requires an account; prototype sign-up is invite-only.
 - **Moderation.**
-  - *Prototype:* none. Invite-only sign-up makes that acceptable; the status field exists from day 1, and the admin can hide a comment from the CLI.
+  - *Prototype:* none. Invite-only sign-up makes that acceptable; the status field exists from the start, and the admin can hide a comment from the CLI.
   - *Before public sign-up [v2]:* the operating lab's staff moderate by default; a named person must own it before sign-up opens. Moderators handle spam, abuse, and personal or patient data posted by mistake. Scientific disagreement is handled with replies, not deletion.
   - *Proposed setup:* (1) the operating lab's staff act as moderators at first; (2) any reader can report a comment; (3) new accounts' first few comments wait for approval; (4) later, trusted long-standing contributors can be promoted to moderator.
 - **Privacy and legal.** Accounts and signed comments are personal data: Japan's APPI applies for the operator, GDPR for EU users.
@@ -191,26 +194,17 @@ Decisions D10 onward are in `docs/system-design.md`.
 | Scope | VEuPathDB organisms | Any organism we load |
 | Strength we lack | A path into the official annotation | n/a |
 
-## 11. Prototype plan (2 weeks, rough)
+## 11. Prototype plan
 
-Effort figures are guesses, not measurements.
-
-| Days | Work |
-|---|---|
-| 1 | **Go/no-go spike**: minimal JBrowse plugin with a dummy comment track, ruler-selection menu item and side panel (checklist in system design §12) |
-| 2–3 | Local environment (Docker Compose); download, index and load *Culex pipiens pallens* with its annotation; gene search index |
-| 4–6 | API and database: threads, replies, anchors, region query; invite-only accounts |
-| 7–10 | Plugin: real marker track, selection → new thread, thread panel with replies |
-| 11–12 | Visual polish, seed example comments for the demo; add *Aedes albopictus* if time allows |
-| 13–14 | Buffer |
+The milestones and tasks are in `docs/implementation-plan.md`. This document does not schedule the work.
 
 ## 12. Risks
 
 1. **The pilot lab may not work with mosquito genes.** Its published study genotypes **human** DNA recovered from mosquito blood meals (a forensic question). **Decision:** build for mosquito genomes. Ask at the demo whether mosquito genomes are what they'd comment on; if it's human loci, see system design §10.
-2. **JBrowse plugin learning curve**: the day-1 spike decides it.
+2. **JBrowse plugin learning curve**: the spike passed with one partial (`docs/spike-results.md`); task F0.5 proves the drag and right-click mechanics in e2e.
 3. **Overlap with VEuPathDB comments**: the demo needs a clear "why this, not VectorBase" (section 10).
 4. **The sharing assumption is untested**: labs may hold back unpublished findings to avoid being scooped, regardless of tooling. A presented demo can't test this; hands-on use can. Ask at the demo.
-5. **Scope versus two weeks solo**: everything marked [v2] stays out.
+5. **Maintainer review attention is the limit, not coding time.** Agents write code quickly; what runs short is the maintainer's review, verification of each task, and outside feedback. Mitigations: small tasks (one commit each, about 800 lines or less, each with its own "done when"), tests at every layer, and everything marked [v2] stays out.
 6. **Moving comments to a new assembly is hard**: some regions don't map. This is [v2], and the AnchorVersion model is there so it doesn't need a redesign.
 
 ## 13. Questions for the pilot lab at the demo

@@ -8,8 +8,8 @@
   - `db/`: doobie repositories and Flyway migrations.
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
-- `frontend/`: Vite, React, TypeScript.
-- `deploy/`: Compose, nginx, Dockerfiles, `import.sh` (arrives in phase 2).
+- `frontend/`: Vite, React, TypeScript. `frontend/src/spike/`, `frontend/spike/` and `frontend/public/spike/` are throwaway spike code, removed in task B0.2 (list in `docs/spike-results.md`); don't build on them.
+- `deploy/`: placeholder only for now; Compose, nginx, Dockerfiles and `import.sh` come with the plan's B1 and B2 milestones.
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 
 Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dependencies and must not pull in effect or DB libraries.
@@ -35,4 +35,4 @@ See `.claude/skills/build-test/SKILL.md` for build, test, run and check commands
 ## Workflow
 
 - Feature work goes through the `/feature` pipeline: project-manager, architect, dev, qa, code-reviewer, docs.
-- Commit only when the user explicitly asks.
+- Prototyping (see `docs/implementation-plan.md`): commit each completed task straight to `main`, as its own commit, once the local check passes (see Commands). Never push; the maintainer pushes.
