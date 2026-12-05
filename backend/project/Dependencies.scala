@@ -52,6 +52,8 @@ object Dependencies {
     "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect % Test
   )
 
+  val swaggerValidatorTest = Seq("com.atlassian.oai" % "swagger-request-validator-core" % "2.46.1" % Test)
+
   val doobieMunitTest = Seq("org.tpolecat" %% "doobie-munit" % V.doobie % Test)
 
   val munitScalacheckTest = Seq(

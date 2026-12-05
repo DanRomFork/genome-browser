@@ -39,7 +39,9 @@ lazy val api = (project in file("api"))
   .dependsOn(db, testkit % "test->compile")
   .settings(
     packagingSettings("genome-browser-api"),
-    libraryDependencies ++= http4s ++ log4cats ++ logback ++ munitTest ++ log4catsTesting,
+    libraryDependencies ++= http4s ++ log4cats ++ logback ++ munitTest ++ log4catsTesting ++ swaggerValidatorTest,
+    // openapi.yaml on the test classpath, for the contract validator.
+    Test / unmanagedResources += (LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml",
     Compile / guardrailTasks := List(
       ScalaServer(
         (LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml",

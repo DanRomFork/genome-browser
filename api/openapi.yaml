@@ -24,6 +24,20 @@ paths:
                 $ref: "#/components/schemas/Health"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /assemblies:
+    get:
+      operationId: listAssemblies
+      summary: Catalog of every assembly with its organism, sequences and annotation sets
+      tags: [catalog]
+      x-jvm-package: catalog
+      security: []
+      responses:
+        "200":
+          description: All registered assemblies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssemblyList"
 components:
   responses:
     ServiceUnavailable:
@@ -33,8 +47,102 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    AssemblyList:
+      type: object
+      additionalProperties: false
+      required: [assemblies]
+      properties:
+        assemblies:
+          type: array
+          items:
+            $ref: "#/components/schemas/Assembly"
+    Assembly:
+      type: object
+      additionalProperties: false
+      required: [accession, name, source, organism, sequences, annotation_sets]
+      properties:
+        accession:
+          type: string
+          pattern: '^GC[AF]_[0-9]{9}\.[0-9]+$'
+          example: GCF_016801865.2
+        name:
+          type: string
+          example: TS_CPP_V2
+        source:
+          type: string
+          example: NCBI RefSeq
+        organism:
+          $ref: "#/components/schemas/Organism"
+        sequences:
+          type: array
+          description: In FASTA order.
+          items:
+            $ref: "#/components/schemas/Sequence"
+        annotation_sets:
+          type: array
+          description: Oldest import first.
+          items:
+            $ref: "#/components/schemas/AnnotationSet"
+    Organism:
+      type: object
+      additionalProperties: false
+      required: [scientific_name, taxon_id]
+      properties:
+        scientific_name:
+          type: string
+          example: Culex quinquefasciatus
+        taxon_id:
+          type: integer
+          format: int32
+          minimum: 1
+          example: 7176
+    Sequence:
+      type: object
+      additionalProperties: false
+      required: [name, length, aliases]
+      properties:
+        name:
+          type: string
+          pattern: '^[!-~]{1,255}$'
+          description: Name in the FASTA file (RefSeq accession for NCBI assemblies).
+          example: NC_051861.1
+        length:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 172694488
+        aliases:
+          type: array
+          description: Other names from the assembly report (chromosome name, GenBank accession, UCSC-style name).
+          items:
+            type: string
+            pattern: '^[!-~]{1,255}$'
+          example: ["1", "CM027410.1"]
+    AnnotationSet:
+      type: object
+      additionalProperties: false
+      required: [id, source, release, is_default, imported_at]
+      properties:
+        id:
+          type: string
+          pattern: '^(?!sequence$)[a-z0-9][a-z0-9._-]{0,63}$'
+          description: Unique within the assembly; also the data directory name.
+          example: ncbi-refseq-rs_2024_01
+        source:
+          type: string
+          example: NCBI RefSeq
+        release:
+          type: string
+          example: RS_2024_01
+        is_default:
+          type: boolean
+          description: The set shown by default (D22); exactly one per assembly.
+        imported_at:
+          type: string
+          format: date-time
     Health:
       type: object
+      additionalProperties: false
       required: [status]
       properties:
         status:
@@ -42,6 +150,7 @@ components:
           enum: [ok]
     ApiError:
       type: object
+      additionalProperties: false
       description: Body of every non-2xx response.
       required: [error]
       properties:
@@ -49,6 +158,7 @@ components:
           $ref: "#/components/schemas/ApiErrorDetail"
     ApiErrorDetail:
       type: object
+      additionalProperties: false
       required: [code, message]
       properties:
         code:

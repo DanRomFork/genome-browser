@@ -3,8 +3,9 @@ package genomebrowser.api
 import cats.effect.{Async, Resource}
 import cats.syntax.all.*
 import fs2.io.net.Network
-import genomebrowser.api.handlers.HealthHandlerImpl
+import genomebrowser.api.handlers.{CatalogHandlerImpl, HealthHandlerImpl}
 import genomebrowser.api.middleware.{ErrorMapping, RequestIds, RequestLog}
+import genomebrowser.db.catalog.CatalogRepository
 import genomebrowser.db.{Database, DbConfig, HealthCheck, Migrations}
 import org.http4s.HttpApp
 import org.http4s.ember.server.EmberServerBuilder
@@ -23,7 +24,12 @@ object ApiServer {
       .evalTap(xa => Migrations.migrate[F](xa.kernel).flatMap(n => log.info(s"Flyway: $n migration(s) applied")))
       .map { xa =>
         val healthLog = LoggerFactory[F].getLoggerFromName("genomebrowser.api.health")
-        httpApp(ApiRoutes.Handlers(health = new HealthHandlerImpl[F](HealthCheck.database(xa), healthLog)))
+        httpApp(
+          ApiRoutes.Handlers(
+            health = new HealthHandlerImpl[F](HealthCheck.database(xa), healthLog),
+            catalog = new CatalogHandlerImpl[F](CatalogRepository.database(xa))
+          )
+        )
       }
   }
 
