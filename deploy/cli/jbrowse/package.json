@@ -1,0 +1,11 @@
+{
+  "name": "genome-browser-import-tools",
+  "private": true,
+  "description": "Pins @jbrowse/cli for the CLI image (deploy/cli/Dockerfile)",
+  "dependencies": {
+    "@jbrowse/cli": "4.3.0"
+  },
+  "overrides": {
+    "decompress": "npm:@xhmikosr/decompress@11.1.4"
+  }
+}

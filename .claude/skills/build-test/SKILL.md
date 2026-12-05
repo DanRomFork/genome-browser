@@ -15,6 +15,7 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 ## Docker images (build from the repo root; context allowlist in `.dockerignore`)
 
 - API: `docker build -f deploy/api/Dockerfile -t genome-browser-api .` (staged by sbt-native-packager; runs as uid 1000; needs `DB_*` env like the local run).
+- CLI: `docker build -f deploy/cli/Dockerfile -t genome-browser-cli .` (add `--target test` for the bats image). Tools: `genome-browser` (Scala admin CLI), samtools/bgzip/tabix, node + `jbrowse` (@jbrowse/cli pinned via `deploy/cli/jbrowse/package-lock.json`; it carries a `decompress` override, see the Dockerfile comment). No entrypoint: name the command, e.g. `docker run --rm genome-browser-cli samtools --version`. Workdir and data volume: `/data`.
 
 ## Backend (run from `backend/`, the sbt root)
 

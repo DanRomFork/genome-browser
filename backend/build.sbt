@@ -46,8 +46,12 @@ lazy val api = (project in file("api"))
   )
 
 lazy val cli = (project in file("cli"))
+  .enablePlugins(JavaAppPackaging)
   .dependsOn(db, testkit % "test->compile")
-  .settings(libraryDependencies ++= decline ++ logback ++ munitTest)
+  .settings(
+    packagingSettings("genome-browser"),
+    libraryDependencies ++= decline ++ logback ++ munitTest
+  )
 
 addCommandAlias("check", "; scalafmtSbtCheck; scalafmtCheckAll; scalafixAll --check; test")
 addCommandAlias("fix", "; scalafixAll; scalafmtAll; scalafmtSbt")

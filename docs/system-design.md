@@ -386,6 +386,7 @@ Annotation sets are immutable (HLD D4) and every set gets its own directory, so 
 - Comment text is Markdown with raw HTML off and a link-scheme allowlist (D27); previews are plain text.
 - Invite and reset tokens: random, stored hashed, single use, expire after 7 days. An invite works only for the email address it was issued to.
 - Rate limits as in section 4.4. Request body size limited in nginx.
+- Dependency override in the CLI image: `@jbrowse/cli` 4.3.0 depends on `decompress` (≤ 4.2.1, no patched release; GHSA-mp2f-45pm-3cg9 critical, GHSA-h39j-r5qq-r9mm, GHSA-jwp9-9v96-94mx: archive extraction can write outside the target directory). `deploy/cli/jbrowse/package.json` overrides it with the maintained fork `npm:@xhmikosr/decompress@11.1.4` (also past GHSA-hrh2-vp3x-79xf). Only `jbrowse create`/`upgrade` extract archives; we run only `jbrowse text-index`, which never loads `decompress` and which the CLI smoke test exercises (so the fork itself is untested; it only matters for create/upgrade). If a jbrowse command fails with a `decompress` import error, this override is the first suspect; drop it once JBrowse ships a fix. Details in `deploy/cli/Dockerfile`.
 - [H] PostgreSQL listens only inside the Docker network. SSH by key only; firewall allows ports 22, 80 and 443.
 
 **Privacy** [H]
