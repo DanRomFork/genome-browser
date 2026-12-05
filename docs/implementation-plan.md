@@ -4,7 +4,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.3:** the catalog registrar moves into B2.2, so B2.5 is the CLI command only.
 
-**Status:** P, B0, B1, B2.1–B2.7 done. Next: B2.8 (manual Culex import).
+**Status:** P, B0, B1 and B2 done. Next: B3.1.
 
 **Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
@@ -119,7 +119,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **B2.5** `register-assembly` CLI command over the registrar: reads an import directory, then registers it, all or nothing.
 - **B2.6** `import.sh` file steps, with bats tests on the fixture mirror.
 - **B2.7** Import registration and re-run rules (a new directory per set; refuse to overwrite).
-- **B2.8** Culex import *(manual)*: files in `/data`, tabix queries work, `jbrowse-config` returns the set.
+- **B2.8** Culex import *(manual)*: files in `/data`, tabix queries work, `jbrowse-config` returns the set. Done 2026-12-06: GCF_015732765.1, release 100 → set `ncbi-refseq-100`; 57 sequences; import 1 m 18 s on a warm image; `sequence/` 165 MB, set 18 MB; 92k search-index entries (LOC and XM ids searchable).
 
 **Done when:** HTTP, CLI and bats tests are green; *Culex* is imported and served by the API.
 
