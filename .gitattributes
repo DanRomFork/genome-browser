@@ -1,1 +1,3 @@
 frontend/public/spike/** -text
+test/fixtures/** text eol=lf
+test/fixtures/**/*.gz binary

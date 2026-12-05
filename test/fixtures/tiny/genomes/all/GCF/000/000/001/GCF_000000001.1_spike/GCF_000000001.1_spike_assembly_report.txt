@@ -1,0 +1,11 @@
+# Assembly name:  spike
+# Organism name:  Spikeus testensis (synthetic)
+# Taxid:          900000
+# Assembly level: Chromosome
+# RefSeq assembly accession: GCF_000000001.1
+# GenBank assembly accession: GCA_000000001.1
+#
+# Sequence-Name	Sequence-Role	Assigned-Molecule	Assigned-Molecule-Location/Type	GenBank-Accn	Relationship	RefSeq-Accn	Assembly-Unit	Sequence-Length	UCSC-style-name
+1	assembled-molecule	1	Chromosome	CM900001.1	=	NC_000001.1	Primary Assembly	5000	chr1
+2	assembled-molecule	2	Chromosome	CM900002.1	=	NC_000002.1	Primary Assembly	3000	chr2
+scaffold3	unplaced-scaffold	na	na	JAAAAA900003.1	=	NW_000003.1	Primary Assembly	800	na

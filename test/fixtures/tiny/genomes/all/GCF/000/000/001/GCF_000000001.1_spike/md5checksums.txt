@@ -1,0 +1,3 @@
+a9db386028badb197f9991e68a19a64c  ./GCF_000000001.1_spike_assembly_report.txt
+5da84982ddd74c02ba0003ac29966e02  ./GCF_000000001.1_spike_genomic.fna.gz
+cca7539280a1ae1c0f98a3cd070b3dbc  ./GCF_000000001.1_spike_genomic.gff.gz

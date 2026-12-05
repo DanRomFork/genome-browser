@@ -27,3 +27,8 @@ Requires JDK 21 and Node >= 22.12.
 - Dev server: `npm run dev` (proxies `/api` to localhost:8080)
 - Build: `npm run build`; tests: `npm test` (vitest); types: `npm run typecheck`
 - `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and also runs automatically before dev, build, test, and typecheck.
+
+## Test fixtures (run from the repo root)
+
+- Shared NCBI-shaped fixtures live in `test/fixtures/tiny/` (assembly `GCF_000000001.1_spike`, laid out like NCBI's download tree). Never edit them by hand.
+- Regenerate: `node test/fixtures/generate-tiny.mjs`; check: `node --test "test/fixtures/*.test.mjs"` (includes byte-identical regeneration).
