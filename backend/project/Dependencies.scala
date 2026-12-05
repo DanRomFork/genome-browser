@@ -1,0 +1,46 @@
+import sbt.*
+
+object Dependencies {
+  object V {
+    val http4s = "0.23.39"
+    val catsEffect = "3.7.1"
+    val circe = "0.14.17"
+    val doobie = "1.0.0-RC12"
+    val flyway = "13.13.0"
+    val postgresql = "42.7.15"
+    val decline = "2.6.2"
+    val munit = "1.3.6"
+    val munitCatsEffect = "2.2.1"
+    val logback = "1.5.38"
+  }
+
+  val doobie = Seq(
+    "org.tpolecat" %% "doobie-core" % V.doobie,
+    "org.tpolecat" %% "doobie-postgres" % V.doobie,
+    "org.tpolecat" %% "doobie-hikari" % V.doobie
+  )
+
+  val flyway = Seq(
+    "org.flywaydb" % "flyway-core" % V.flyway,
+    "org.flywaydb" % "flyway-database-postgresql" % V.flyway,
+    "org.postgresql" % "postgresql" % V.postgresql
+  )
+
+  val http4s = Seq(
+    "org.http4s" %% "http4s-ember-server" % V.http4s,
+    "org.http4s" %% "http4s-dsl" % V.http4s,
+    "org.http4s" %% "http4s-circe" % V.http4s,
+    // generated guardrail code imports the client package
+    "org.http4s" %% "http4s-client" % V.http4s,
+    "io.circe" %% "circe-core" % V.circe
+  )
+
+  val decline = Seq("com.monovore" %% "decline-effect" % V.decline)
+
+  val logback = Seq("ch.qos.logback" % "logback-classic" % V.logback % Runtime)
+
+  val munitTest = Seq(
+    "org.scalameta" %% "munit" % V.munit % Test,
+    "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect % Test
+  )
+}

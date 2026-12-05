@@ -1,0 +1,41 @@
+import Dependencies.*
+
+ThisBuild / scalaVersion := "2.13.18"
+ThisBuild / scalacOptions ++= Seq("-Xsource:3", "-Wconf:src=src_managed/.*:silent")
+ThisBuild / semanticdbEnabled := true
+ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
+ThisBuild / run / fork := true
+ThisBuild / Test / fork := true
+ThisBuild / javaOptions += "-Duser.timezone=UTC"
+
+lazy val root = (project in file("."))
+  .aggregate(domain, db, api, cli)
+  .settings(name := "genome-browser", publish / skip := true)
+
+lazy val domain = (project in file("domain"))
+  .settings(libraryDependencies ++= munitTest)
+
+lazy val db = (project in file("db"))
+  .dependsOn(domain)
+  .settings(libraryDependencies ++= doobie ++ flyway ++ munitTest)
+
+lazy val api = (project in file("api"))
+  .dependsOn(db)
+  .settings(
+    libraryDependencies ++= http4s ++ logback ++ munitTest,
+    Compile / guardrailTasks := List(
+      ScalaServer(
+        (LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml",
+        pkg = "genomebrowser.api.generated",
+        framework = "http4s"
+      )
+    ),
+    watchSources += WatchSource((LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml")
+  )
+
+lazy val cli = (project in file("cli"))
+  .dependsOn(db)
+  .settings(libraryDependencies ++= decline ++ logback ++ munitTest)
+
+addCommandAlias("check", "; scalafmtSbtCheck; scalafmtCheckAll; scalafixAll --check; test")
+addCommandAlias("fix", "; scalafixAll; scalafmtAll; scalafmtSbt")

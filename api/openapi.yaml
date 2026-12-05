@@ -1,0 +1,32 @@
+openapi: 3.0.3
+info:
+  title: Genome Browser API
+  version: 0.1.0
+  description: >-
+    Hand-written contract shared by the backend (guardrail) and the frontend
+    (openapi-typescript). Coordinates are 0-based, half-open.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      tags: [health]
+      x-jvm-package: health
+      responses:
+        "200":
+          description: The API is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]

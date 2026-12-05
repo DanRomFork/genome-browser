@@ -1,0 +1,16 @@
+target/
+.bsp/
+.metals/
+.bloop/
+metals.sbt
+node_modules/
+frontend/dist/
+frontend/src/api/schema.d.ts
+*.tsbuildinfo
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+/data/
+.env
