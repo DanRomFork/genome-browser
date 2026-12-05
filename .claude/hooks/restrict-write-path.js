@@ -5,14 +5,17 @@ const path = require('path');
 
 // Per-role write scope. Enforced as a PreToolUse hook on Edit/Write so dev
 // can't touch tests and qa can't touch production code, regardless of instructions.
+// Neither role may change the agent setup (.claude/**, CLAUDE.md). Only Edit/Write
+// are covered; code-reviewer checks files created through the shell.
+const TEST_PATHS = ['**/src/test/**', '**/test/**', '**/spec/**', '**/*.test.*', '**/*.spec.*'];
 const RULES = {
   dev: {
-    deny: ['**/src/test/**', '**/test/**', '**/spec/**'],
+    deny: [...TEST_PATHS, '.claude/**', 'CLAUDE.md'],
     allow: [],
   },
   qa: {
-    deny: [],
-    allow: ['**/src/test/**', '**/test/**', '**/spec/**'],
+    deny: ['.claude/**', 'CLAUDE.md'],
+    allow: TEST_PATHS,
   },
 };
 
