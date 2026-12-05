@@ -44,4 +44,31 @@ class CatalogFailureSuite extends CatsEffectSuite {
       assertEquals(json.as[ApiError].fold(throw _, identity).error.code, ErrorCode.Internal)
     }
   }
+
+  test("a failing repository on jbrowse-config gives 500 internal and hides the cause") {
+    for {
+      resp <- app.run(
+        Request[IO](Method.GET, Uri.unsafeFromString("/api/v1/assemblies/GCF_000000001.1/jbrowse-config"))
+      )
+      text <- resp.as[String]
+      json <- resp.as[Json]
+    } yield {
+      assertEquals(resp.status, Status.InternalServerError)
+      assert(!text.contains("db-secret"), text)
+      assertEquals(json.as[ApiError].fold(throw _, identity).error.code, ErrorCode.Internal)
+    }
+  }
+
+  test("a malformed asm is 404 not_found without reaching the repository or echoing the input") {
+    for {
+      resp <- app.run(Request[IO](Method.GET, Uri.unsafeFromString("/api/v1/assemblies/nope/jbrowse-config")))
+      text <- resp.as[String]
+      json <- resp.as[Json]
+    } yield {
+      assertEquals(resp.status, Status.NotFound)
+      assert(!text.contains("nope"), text)
+      assert(!text.contains("db-secret"), text)
+      assertEquals(json.as[ApiError].fold(throw _, identity).error.code, ErrorCode.NotFound)
+    }
+  }
 }

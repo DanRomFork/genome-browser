@@ -38,8 +38,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AssemblyList"
+  /assemblies/{asm}/jbrowse-config:
+    get:
+      operationId: getJBrowseConfig
+      summary: Configuration for one embedded JBrowse view, generated from the catalog
+      tags: [catalog]
+      x-jvm-package: catalog
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AssemblyId"
+      responses:
+        "200":
+          description: JBrowse configuration for the assembly.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JBrowseConfig"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  parameters:
+    AssemblyId:
+      name: asm
+      in: path
+      required: true
+      description: Assembly accession, e.g. GCF_015732765.1.
+      schema:
+        type: string
+      example: GCF_015732765.1
   responses:
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     ServiceUnavailable:
       description: A dependency (the database) is unavailable.
       content:
@@ -140,6 +173,36 @@ components:
         imported_at:
           type: string
           format: date-time
+    JBrowseConfig:
+      type: object
+      additionalProperties: false
+      description: >-
+        Input for one embedded @jbrowse/react-linear-genome-view2 4.3.0 view. assembly, tracks
+        and text_search_adapters items are JBrowse configuration objects, passed to JBrowse as they
+        are (JBrowse's own camelCase keys). File URIs are root-relative, under /data/.
+      required: [assembly, tracks, text_search_adapters, default_track_ids]
+      properties:
+        assembly:
+          type: object
+          additionalProperties: true
+          description: JBrowse assembly config; its name is the accession.
+        tracks:
+          type: array
+          description: One FeatureTrack per annotation set (D22).
+          items:
+            type: object
+            additionalProperties: true
+        text_search_adapters:
+          type: array
+          description: For JBrowse's aggregateTextSearchAdapters.
+          items:
+            type: object
+            additionalProperties: true
+        default_track_ids:
+          type: array
+          description: Tracks to show when the view opens (the default annotation set).
+          items:
+            type: string
     Health:
       type: object
       additionalProperties: false

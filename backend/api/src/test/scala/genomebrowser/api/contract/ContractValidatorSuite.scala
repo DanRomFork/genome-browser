@@ -1,7 +1,7 @@
 package genomebrowser.api.contract
 
 import cats.effect.IO
-import genomebrowser.api.generated.catalog.CatalogResource.ListAssembliesResponse
+import genomebrowser.api.generated.catalog.CatalogResource.{GetJBrowseConfigResponse, ListAssembliesResponse}
 import genomebrowser.api.generated.catalog.{CatalogHandler, CatalogResource}
 import genomebrowser.api.generated.definitions.*
 import munit.CatsEffectSuite
@@ -33,6 +33,9 @@ class ContractValidatorSuite extends CatsEffectSuite {
   private def handler(a: Assembly): CatalogHandler[IO] = new CatalogHandler[IO] {
     override def listAssemblies(respond: ListAssembliesResponse.type)(): IO[ListAssembliesResponse] =
       IO.pure(respond.Ok(AssemblyList(Vector(a))))
+
+    override def getJBrowseConfig(respond: GetJBrowseConfigResponse.type)(asm: String): IO[GetJBrowseConfigResponse] =
+      IO.raiseError(new UnsupportedOperationException("not used by the validator self-test"))
   }
 
   private def app(a: Assembly) =
