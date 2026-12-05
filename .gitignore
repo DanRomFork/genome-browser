@@ -14,3 +14,6 @@ frontend/src/api/schema.d.ts
 Thumbs.db
 /data/
 .env
+
+# Temp env file created by deploy/test/smoke/compose.sh
+.smoke-env.*

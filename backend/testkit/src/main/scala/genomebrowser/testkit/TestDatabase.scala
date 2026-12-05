@@ -43,7 +43,7 @@ final class TestDatabase private (val jdbcUrl: String, val username: String, val
 }
 
 object TestDatabase {
-  // Keep in sync with the deploy Compose file (B1.3).
+  // Matches the postgres image in deploy/compose.yaml; keep both in sync.
   val Image: String = "postgres:18.7-trixie"
   // Keep in sync with genomebrowser.db.Migrations.Location (db depends on testkit only for tests).
   val MigrationLocation: String = "classpath:db/migration"

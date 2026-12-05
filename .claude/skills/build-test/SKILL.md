@@ -24,7 +24,8 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 - Check (scalafmt incl. sbt files, scalafix `--check`, test): `sbt check`
 - Database tests (anything using `genomebrowser.testkit`) need Docker running; they start `postgres:18.7-trixie` via Testcontainers, one container per test JVM. Extend `DatabaseSuite` and use `dbTest` (each test's writes are rolled back).
 - Fix formatting and lint: `sbt fix` (scalafix runs before scalafmt; keep that order)
-- Run the API (needs Postgres; Compose arrives in B1.3). Start a local database once:
+- Full stack: see the root README (`docker compose -f deploy/compose.yaml up -d --build`, password in `deploy/.env`, API on 127.0.0.1:8080, CLI via `run --rm cli ...`).
+- Run the API from sbt instead (needs Postgres). Start a local database once:
   `docker run -d --name gb-postgres -p 5432:5432 -e POSTGRES_USER=genome_browser -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=genome_browser postgres:18.7-trixie`
   then `DB_PASSWORD=dev sbt api/run` (Git Bash: `DB_PASSWORD=dev "/c/Program Files (x86)/sbt/bin/sbt" api/run`). Serves on :8080, runs Flyway migrations on start, exits non-zero if the config is invalid or the database is unreachable. Stop the database with `docker rm -f gb-postgres`.
 - API env vars: `HOST`, `PORT`, `DB_URL` (default `jdbc:postgresql://localhost:5432/genome_browser`), `DB_USER` (default `genome_browser`), `DB_PASSWORD` (required, no default), `DB_POOL_SIZE` (2..50, default 10).
