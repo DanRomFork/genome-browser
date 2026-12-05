@@ -1,7 +1,11 @@
 import Dependencies.*
 
 ThisBuild / scalaVersion := "2.13.18"
-ThisBuild / scalacOptions ++= Seq("-Xsource:3", "-Wconf:src=src_managed/.*:silent")
+ThisBuild / scalacOptions ++= Seq(
+  "-Xsource:3",
+  "-Xsource-features:case-apply-copy-access",
+  "-Wconf:src=src_managed/.*:silent"
+)
 ThisBuild / semanticdbEnabled := true
 ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
 ThisBuild / run / fork := true
@@ -20,7 +24,7 @@ lazy val root = (project in file("."))
   .settings(name := "genome-browser", publish / skip := true)
 
 lazy val domain = (project in file("domain"))
-  .settings(libraryDependencies ++= munitTest)
+  .settings(libraryDependencies ++= munitTest ++ munitScalacheckTest)
 
 lazy val testkit = (project in file("testkit"))
   .settings(libraryDependencies ++= doobie ++ flyway ++ testkitLibs)

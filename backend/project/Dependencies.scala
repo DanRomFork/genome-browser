@@ -10,6 +10,7 @@ object Dependencies {
     val postgresql = "42.7.15"
     val decline = "2.6.2"
     val munit = "1.3.6"
+    val munitScalacheck = "1.3.1"
     val munitCatsEffect = "2.2.1"
     val logback = "1.5.38"
     val log4cats = "2.8.0"
@@ -49,6 +50,10 @@ object Dependencies {
   val munitTest = Seq(
     "org.scalameta" %% "munit" % V.munit % Test,
     "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect % Test
+  )
+
+  val munitScalacheckTest = Seq(
+    "org.scalameta" %% "munit-scalacheck" % V.munitScalacheck % Test
   )
 
   val testkitLibs = Seq(

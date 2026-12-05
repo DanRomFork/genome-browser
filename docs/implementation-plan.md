@@ -4,7 +4,7 @@ v0.2 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0 and B1 done (B1 CI job runs once main is pushed). Next: B2.1.
+**Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
 ## How the work runs
 
