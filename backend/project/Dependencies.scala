@@ -12,6 +12,7 @@ object Dependencies {
     val munit = "1.3.6"
     val munitCatsEffect = "2.2.1"
     val logback = "1.5.38"
+    val log4cats = "2.8.0"
     val testcontainers = "2.0.5"
   }
 
@@ -29,6 +30,7 @@ object Dependencies {
 
   val http4s = Seq(
     "org.http4s" %% "http4s-ember-server" % V.http4s,
+    "org.http4s" %% "http4s-server" % V.http4s,
     "org.http4s" %% "http4s-dsl" % V.http4s,
     "org.http4s" %% "http4s-circe" % V.http4s,
     // generated guardrail code imports the client package
@@ -37,6 +39,10 @@ object Dependencies {
   )
 
   val decline = Seq("com.monovore" %% "decline-effect" % V.decline)
+
+  val log4cats = Seq("org.typelevel" %% "log4cats-slf4j" % V.log4cats)
+
+  val log4catsTesting = Seq("org.typelevel" %% "log4cats-testing" % V.log4cats % Test)
 
   val logback = Seq("ch.qos.logback" % "logback-classic" % V.logback % Runtime)
 

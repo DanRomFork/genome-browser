@@ -25,7 +25,7 @@ lazy val db = (project in file("db"))
 lazy val api = (project in file("api"))
   .dependsOn(db, testkit % "test->compile")
   .settings(
-    libraryDependencies ++= http4s ++ logback ++ munitTest,
+    libraryDependencies ++= http4s ++ log4cats ++ logback ++ munitTest ++ log4catsTesting,
     Compile / guardrailTasks := List(
       ScalaServer(
         (LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml",

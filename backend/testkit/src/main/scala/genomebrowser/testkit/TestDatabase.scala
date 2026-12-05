@@ -45,7 +45,7 @@ final class TestDatabase private (val jdbcUrl: String, val username: String, val
 object TestDatabase {
   // Keep in sync with the deploy Compose file (B1.3).
   val Image: String = "postgres:18.7-trixie"
-  // Same location as db's migrator (B0.6).
+  // Keep in sync with genomebrowser.db.Migrations.Location (db depends on testkit only for tests).
   val MigrationLocation: String = "classpath:db/migration"
 
   private def exec(sql: String): ConnectionIO[Unit] =
