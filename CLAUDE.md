@@ -31,9 +31,9 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 
 ## Commands
 
-See `.claude/skills/build-test/SKILL.md` for build, test, run and check commands. From Git Bash, run sbt with `"/c/Program Files (x86)/sbt/bin/sbt"`, not `sbt.bat`.
+Full check (what CI runs): `scripts/check-all.sh [backend|frontend|fixtures|all]`. See `.claude/skills/build-test/SKILL.md` for build, test, run and check commands. From Git Bash, run sbt with `"/c/Program Files (x86)/sbt/bin/sbt"`, not `sbt.bat`.
 
 ## Workflow
 
 - Feature work goes through the `/feature` pipeline: project-manager, architect, dev, qa, code-reviewer, docs.
-- Prototyping (see `docs/implementation-plan.md`): commit each completed task straight to `main`, as its own commit, once the local check passes (see Commands). Never push; the maintainer pushes.
+- Prototyping (see `docs/implementation-plan.md`): commit each completed task straight to `main`, as its own commit, once `scripts/check-all.sh` passes. Never push; the maintainer pushes.

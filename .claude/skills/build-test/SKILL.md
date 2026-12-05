@@ -5,7 +5,11 @@ description: How to build, run, and test this project - sbt backend (backend/) a
 
 # Build & test
 
-Requires JDK 21 and Node >= 22.12.
+Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (the fixture test compares gzip bytes, which depend on Node's zlib).
+
+## Full check (run before every commit)
+
+- `scripts/check-all.sh` runs backend, frontend and fixtures jobs and stops at the first failure; `scripts/check-all.sh backend|frontend|fixtures` runs one job. GitHub Actions (`.github/workflows/ci.yml`) calls the same script per job.
 
 ## Backend (run from `backend/`, the sbt root)
 
