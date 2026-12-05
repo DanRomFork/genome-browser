@@ -10,6 +10,11 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 ## Full check (run before every commit)
 
 - `scripts/check-all.sh` runs backend, frontend and fixtures jobs and stops at the first failure; `scripts/check-all.sh backend|frontend|fixtures` runs one job. GitHub Actions (`.github/workflows/ci.yml`) calls the same script per job.
+- `scripts/check-all.sh images` (opt-in, needs Docker; not part of the default run) builds the images and runs every `deploy/test/smoke/*.sh`. CI runs it as a separate job.
+
+## Docker images (build from the repo root; context allowlist in `.dockerignore`)
+
+- API: `docker build -f deploy/api/Dockerfile -t genome-browser-api .` (staged by sbt-native-packager; runs as uid 1000; needs `DB_*` env like the local run).
 
 ## Backend (run from `backend/`, the sbt root)
 

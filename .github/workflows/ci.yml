@@ -49,3 +49,9 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: scripts/check-all.sh fixtures
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-all.sh images

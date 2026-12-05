@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the same jobs as CI (.github/workflows/ci.yml).
-# Usage: scripts/check-all.sh [backend|frontend|fixtures|all]
+# Usage: scripts/check-all.sh [backend|frontend|fixtures|images|all]
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,6 +38,14 @@ fixtures() {
   node --test "test/fixtures/*.test.mjs"
 }
 
+images() {
+  local t
+  for t in deploy/test/smoke/[!_]*.sh; do
+    [ -e "$t" ] || continue
+    bash "$t"
+  done
+}
+
 run_job() {
   echo
   echo "=== check-all: $1 ==="
@@ -45,14 +53,14 @@ run_job() {
 }
 
 case "${1:-all}" in
-  backend | frontend | fixtures) run_job "$1" ;;
+  backend | frontend | fixtures | images) run_job "$1" ;;
   all)
     run_job backend
     run_job frontend
     run_job fixtures
     ;;
   *)
-    echo "usage: $0 [backend|frontend|fixtures|all]" >&2
+    echo "usage: $0 [backend|frontend|fixtures|images|all]" >&2
     exit 2
     ;;
 esac

@@ -8,6 +8,13 @@ ThisBuild / run / fork := true
 ThisBuild / Test / fork := true
 ThisBuild / javaOptions += "-Duser.timezone=UTC"
 
+// Staged layout (bin/ + lib/) copied into the deploy images; no other packaging formats.
+def packagingSettings(script: String): Seq[Setting[_]] = Seq(
+  executableScriptName := script,
+  makeBatScripts := Seq.empty,
+  Universal / javaOptions ++= Seq("-J-XX:MaxRAMPercentage=75", "-Duser.timezone=UTC")
+)
+
 lazy val root = (project in file("."))
   .aggregate(domain, testkit, db, api, cli)
   .settings(name := "genome-browser", publish / skip := true)
@@ -23,8 +30,10 @@ lazy val db = (project in file("db"))
   .settings(libraryDependencies ++= doobie ++ flyway ++ munitTest)
 
 lazy val api = (project in file("api"))
+  .enablePlugins(JavaAppPackaging)
   .dependsOn(db, testkit % "test->compile")
   .settings(
+    packagingSettings("genome-browser-api"),
     libraryDependencies ++= http4s ++ log4cats ++ logback ++ munitTest ++ log4catsTesting,
     Compile / guardrailTasks := List(
       ScalaServer(

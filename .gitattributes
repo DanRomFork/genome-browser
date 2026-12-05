@@ -1,3 +1,5 @@
 test/fixtures/** text eol=lf
 test/fixtures/**/*.gz binary
 *.sh text eol=lf
+deploy/** text eol=lf
+.dockerignore text eol=lf

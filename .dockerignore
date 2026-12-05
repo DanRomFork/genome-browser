@@ -1,0 +1,8 @@
+# Allowlist: the build context is the repo root, which may hold a large ./data.
+*
+!api/openapi.yaml
+!backend/
+backend/**/target/
+backend/.bsp/
+backend/.metals/
+backend/.bloop/
