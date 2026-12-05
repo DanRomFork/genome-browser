@@ -1,0 +1,6 @@
+spka ["ctgA%3A201..1400"|"spike-genes"|"spkA"|"spkA"],1
+spka-ra ["ctgA%3A201..1400"|"spike-genes"|"spkA-RA"|"spkA-RA"],1
+spkb ["ctgA%3A1601..2800"|"spike-genes"|"spkB"|"spkB"],1
+spkb-ra ["ctgA%3A1601..2800"|"spike-genes"|"spkB-RA"|"spkB-RA"],1
+spkc ["ctgB%3A101..900"|"spike-genes"|"spkC"|"spkC"],1
+spkc-ra ["ctgB%3A101..900"|"spike-genes"|"spkC-RA"|"spkC-RA"],1

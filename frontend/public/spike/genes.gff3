@@ -1,0 +1,23 @@
+##gff-version 3
+##sequence-region ctgA 1 3000
+##sequence-region ctgB 1 1500
+ctgA	spike	gene	201	1400	.	+	.	ID=spkA;Name=spkA
+ctgA	spike	mRNA	201	1400	.	+	.	ID=spkA-RA;Parent=spkA;Name=spkA-RA
+ctgA	spike	exon	201	400	.	+	.	ID=spkA-RA-e1;Parent=spkA-RA
+ctgA	spike	CDS	201	400	.	+	0	ID=spkA-RA-cds1;Parent=spkA-RA
+ctgA	spike	exon	601	800	.	+	.	ID=spkA-RA-e2;Parent=spkA-RA
+ctgA	spike	CDS	601	800	.	+	0	ID=spkA-RA-cds2;Parent=spkA-RA
+ctgA	spike	exon	1001	1400	.	+	.	ID=spkA-RA-e3;Parent=spkA-RA
+ctgA	spike	CDS	1001	1400	.	+	0	ID=spkA-RA-cds3;Parent=spkA-RA
+ctgA	spike	gene	1601	2800	.	-	.	ID=spkB;Name=spkB
+ctgA	spike	mRNA	1601	2800	.	-	.	ID=spkB-RA;Parent=spkB;Name=spkB-RA
+ctgA	spike	exon	1601	1800	.	-	.	ID=spkB-RA-e3;Parent=spkB-RA
+ctgA	spike	CDS	1601	1800	.	-	0	ID=spkB-RA-cds3;Parent=spkB-RA
+ctgA	spike	exon	2001	2200	.	-	.	ID=spkB-RA-e2;Parent=spkB-RA
+ctgA	spike	CDS	2001	2200	.	-	0	ID=spkB-RA-cds2;Parent=spkB-RA
+ctgA	spike	exon	2501	2800	.	-	.	ID=spkB-RA-e1;Parent=spkB-RA
+ctgA	spike	CDS	2501	2800	.	-	0	ID=spkB-RA-cds1;Parent=spkB-RA
+ctgB	spike	gene	101	900	.	+	.	ID=spkC;Name=spkC
+ctgB	spike	mRNA	101	900	.	+	.	ID=spkC-RA;Parent=spkC;Name=spkC-RA
+ctgB	spike	exon	101	400	.	+	.	ID=spkC-RA-e1;Parent=spkC-RA
+ctgB	spike	exon	601	900	.	+	.	ID=spkC-RA-e2;Parent=spkC-RA
