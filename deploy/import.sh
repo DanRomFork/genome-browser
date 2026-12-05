@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads one NCBI RefSeq assembly from a mirror and writes the files under <data-dir>/<accession>/.
-# Usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source TEXT] --annotation-release TEXT <ncbi-dir>
+# Usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source TEXT] [--no-register] --annotation-release TEXT <ncbi-dir>
 #   <ncbi-dir>  NCBI FTP directory name, e.g. GCF_016801865.2_TS_CPP_V2
 set -Eeuo pipefail
 umask 022
@@ -10,17 +10,19 @@ mirror="https://ftp.ncbi.nlm.nih.gov"
 data_dir="/data"
 ann_source="NCBI RefSeq"
 ann_release=""
+register=1
 ncbi_dir=""
 work=""
 made_asm_dir=""
 
-synopsis="usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source TEXT] --annotation-release TEXT <ncbi-dir>"
+synopsis="usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source TEXT] [--no-register] --annotation-release TEXT <ncbi-dir>"
 usage() { echo "$synopsis" >&2; exit 2; }
 help() {
   echo "$synopsis"
   echo "  <ncbi-dir>  NCBI FTP directory name, e.g. GCF_016801865.2_TS_CPP_V2"
   echo "Needs free space in <data-dir> of roughly 10 times the size of the downloaded files."
-  echo "Exit codes: 0 ok, 1 a step failed or was refused, 2 usage error."
+  echo "After the file steps it runs: genome-browser register-assembly <set-dir> (skipped with --no-register)."
+  echo "Exit codes: 0 ok, 1 a step failed or was refused, 2 usage error, 3 files kept but registration failed (fix the cause, re-run the same command)."
   exit 0
 }
 die() { echo "import: error: $*" >&2; exit 1; }
@@ -32,6 +34,7 @@ while [ $# -gt 0 ]; do
     --data-dir) [ $# -ge 2 ] || usage; data_dir="${2%/}"; shift 2 ;;
     --annotation-source) [ $# -ge 2 ] || usage; ann_source="$2"; shift 2 ;;
     --annotation-release) [ $# -ge 2 ] || usage; ann_release="$2"; shift 2 ;;
+    --no-register) register=0; shift ;;
     -h|--help) help ;;
     -*) echo "import: unknown option $1" >&2; usage ;;
     *) [ -z "$ncbi_dir" ] || usage; ncbi_dir="$1"; shift ;;
@@ -65,6 +68,7 @@ trap 'exit 143' TERM
 trap cleanup EXIT
 
 [ -d "$data_dir" ] && [ -w "$data_dir" ] || die "$data_dir is not a writable directory"
+[ "$register" = 0 ] || command -v genome-browser >/dev/null || die "genome-browser is not on PATH; cannot register (use --no-register to skip)"
 
 # One import at a time per data dir.
 exec 9>"$data_dir/.import.lock"
@@ -214,6 +218,16 @@ else
   if [ "$need_seq" = 1 ]; then mv -T "$work/sequence" "$seq_dir" || die "could not move sequence files into $seq_dir"; log "wrote $seq_dir"; fi
   mv -T "$aw" "$set_dir" || die "could not move annotation files into $set_dir"
   log "wrote $set_dir"
+fi
+
+if [ "$register" = 1 ]; then
+  log "register $set_dir"
+  rc=0
+  genome-browser register-assembly "$set_dir" || rc=$?
+  if [ "$rc" != 0 ]; then
+    echo "import: error: registration failed (exit $rc); files are kept in $set_dir; fix the cause and re-run the same command" >&2
+    exit 3
+  fi
 fi
 
 log "done: $accession $slug"

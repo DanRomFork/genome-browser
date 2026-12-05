@@ -43,11 +43,11 @@ WORKDIR /data
 USER app
 CMD ["genome-browser", "--help"]
 
-# bats for the import.sh tests (B2.6); tests and fixtures are mounted at run time.
+# bats and psql for the import.sh tests (B2.6, B2.7); tests and fixtures are mounted at run time.
 FROM base AS test
 USER root
 RUN apt-get update \
- && apt-get install -y --no-install-recommends bats bats-assert bats-support bats-file \
+ && apt-get install -y --no-install-recommends bats bats-assert bats-support bats-file postgresql-client \
  && rm -rf /var/lib/apt/lists/*
 ENV BATS_LIB_PATH=/usr/lib/bats
 USER app

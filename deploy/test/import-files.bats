@@ -17,7 +17,7 @@ setup() {
   SEQ="$DATA/$ACC/sequence"
 }
 
-run_import() { run bash "$IMPORT" --mirror "${MIRROR_URL:-file:///fixtures}" --data-dir "$DATA" "$@"; }
+run_import() { run bash "$IMPORT" --mirror "${MIRROR_URL:-file:///fixtures}" --data-dir "$DATA" --no-register "$@"; }
 
 # Writable copy of the fixture mirror, for corruption tests.
 copy_mirror() {
@@ -76,11 +76,11 @@ assert_no_acc_dir() { assert_dir_not_exists "$DATA/$ACC"; run ls -A "$DATA/.impo
 }
 
 @test "usage errors: missing release, GCA accession, junk name all exit 2" {
-  run bash "$IMPORT" --data-dir "$DATA" $NCBI
+  run bash "$IMPORT" --data-dir "$DATA" --no-register $NCBI
   assert_failure 2
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-release TEST1 GCA_000000001.1_spike
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-release TEST1 GCA_000000001.1_spike
   assert_failure 2
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-release TEST1 "junk name"
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-release TEST1 "junk name"
   assert_failure 2
   assert_dir_not_exists "$DATA/$ACC"
 }
@@ -179,26 +179,26 @@ assert_no_acc_dir() { assert_dir_not_exists "$DATA/$ACC"; run ls -A "$DATA/.impo
 }
 
 @test "usage errors print a message" {
-  run bash "$IMPORT" --data-dir "$DATA" $NCBI
+  run bash "$IMPORT" --data-dir "$DATA" --no-register $NCBI
   assert_failure 2
   assert_output --partial "usage"
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-release TEST1 GCA_000000001.1_spike
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-release TEST1 GCA_000000001.1_spike
   assert_failure 2
   assert_output --partial "must look like"
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-release TEST1 "junk name"
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-release TEST1 "junk name"
   assert_failure 2
   assert_output --partial "must look like"
 }
 
 @test "a source/release that slugs to 'sequence' is a usage error" {
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-source sequence --annotation-release - $NCBI
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-source sequence --annotation-release - $NCBI
   assert_failure 2
   assert_output --partial "cannot derive"
   assert_dir_not_exists "$DATA/$ACC"
 }
 
 @test "a source/release that slugs to nothing is a usage error" {
-  run bash "$IMPORT" --data-dir "$DATA" --annotation-source '!!' --annotation-release '!!' $NCBI
+  run bash "$IMPORT" --data-dir "$DATA" --no-register --annotation-source '!!' --annotation-release '!!' $NCBI
   assert_failure 2
   assert_output --partial "cannot derive"
 }
@@ -374,7 +374,7 @@ assert_no_acc_dir() { assert_dir_not_exists "$DATA/$ACC"; run ls -A "$DATA/.impo
 }
 
 @test "output is world-readable even when the caller's umask is 077" {
-  run bash -c "umask 077; exec bash '$IMPORT' --mirror file:///fixtures --data-dir '$DATA' --annotation-release TEST1 $NCBI"
+  run bash -c "umask 077; exec bash '$IMPORT' --mirror file:///fixtures --data-dir '$DATA' --no-register --annotation-release TEST1 $NCBI"
   assert_success
   run find "$DATA/$ACC" -type f ! -perm -o=r
   assert_output ""
@@ -399,4 +399,12 @@ assert_no_acc_dir() { assert_dir_not_exists "$DATA/$ACC"; run ls -A "$DATA/.impo
   assert_failure 1
   assert_output --partial "import: error:"
   assert_no_acc_dir
+}
+
+@test "--no-register never calls the CLI: succeeds with DB_* unset and genome-browser off PATH" {
+  run env -u DB_URL -u DB_USER -u DB_PASSWORD PATH=/usr/local/bin:/usr/bin:/bin \
+    bash "$IMPORT" --mirror file:///fixtures --data-dir "$DATA" --no-register --annotation-release TEST1 $NCBI
+  assert_success
+  assert_output --partial "done: $ACC ncbi-refseq-test1"
+  refute_output --partial "register $SET"
 }
