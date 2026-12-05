@@ -8,7 +8,7 @@
   - `db/`: doobie repositories and Flyway migrations.
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
-- `frontend/`: Vite, React, TypeScript. `frontend/src/spike/`, `frontend/spike/` and `frontend/public/spike/` are throwaway spike code, removed in task B0.2 (list in `docs/spike-results.md`); don't build on them.
+- `frontend/`: Vite, React, TypeScript. Placeholder app until F0; the day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
 - `deploy/`: placeholder only for now; Compose, nginx, Dockerfiles and `import.sh` come with the plan's B1 and B2 milestones.
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 
