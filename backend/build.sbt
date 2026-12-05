@@ -27,11 +27,12 @@ lazy val domain = (project in file("domain"))
   .settings(libraryDependencies ++= munitTest ++ munitScalacheckTest)
 
 lazy val testkit = (project in file("testkit"))
+  .dependsOn(domain)
   .settings(libraryDependencies ++= doobie ++ flyway ++ testkitLibs)
 
 lazy val db = (project in file("db"))
   .dependsOn(domain, testkit % "test->compile")
-  .settings(libraryDependencies ++= doobie ++ flyway ++ munitTest)
+  .settings(libraryDependencies ++= doobie ++ flyway ++ munitTest ++ doobieMunitTest)
 
 lazy val api = (project in file("api"))
   .enablePlugins(JavaAppPackaging)

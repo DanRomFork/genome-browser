@@ -1,8 +1,10 @@
 # Genome Browser: Implementation Plan
 
-v0.2 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/system-design.md` (v0.6). Replaces the v0.1 phase plan.
+v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/system-design.md` (v0.7). Replaces the v0.1 phase plan.
 
-**Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
+**Changes in v0.3:** the catalog registrar moves into B2.2, so B2.5 is the CLI command only.
+
+**Status:** P, B0, B1, B2.1 and B2.2 done. Next: B2.3.
 
 **Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
@@ -111,10 +113,10 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### B2 Catalog and import
 
 - **B2.1** `domain` coordinate types (0-based half-open `Span`; the single 1-based display helper).
-- **B2.2** Catalog migrations (`organism`, `assembly`, `sequence`, `annotation_set`) and doobie checks.
+- **B2.2** Catalog migrations (`organism`, `assembly`, `sequence`, `annotation_set`), catalog domain types, the doobie read and write layer, and the registrar (`CatalogRegistrar`), with doobie checks.
 - **B2.3** `GET /assemblies` and the contract response validator.
 - **B2.4** `GET /assemblies/{asm}/jbrowse-config`.
-- **B2.5** `register-assembly` CLI command, all or nothing.
+- **B2.5** `register-assembly` CLI command over the registrar: reads an import directory, then registers it, all or nothing.
 - **B2.6** `import.sh` file steps, with bats tests on the fixture mirror.
 - **B2.7** Import registration and re-run rules (a new directory per set; refuse to overwrite).
 - **B2.8** Culex import *(manual)*: files in `/data`, tabix queries work, `jbrowse-config` returns the set.
@@ -167,7 +169,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 - **F0.1** Frontend tooling: ESLint, Prettier, Vitest layout under `frontend/test/`.
 - **F0.2** Web image: nginx serving the bundle.
-- **F0.3** nginx headers and limits: the spike's CSP, HSTS, immutable `/data/`, body size limit, login `limit_req`; headers asserted by test.
+- **F0.3** nginx headers and limits: the spike's CSP, HSTS, immutable `/data/` (dot-files under `/data` denied), body size limit, login `limit_req`; headers asserted by test.
 - **F0.4** Playwright harness and smoke test.
 - **F0.5** JBrowse probe: automated drag-select (rubber-band menu) and right-click on a gene, on the static fixture.
 - **F0.6** e2e job in CI and in `check-all`.

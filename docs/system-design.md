@@ -1,8 +1,13 @@
 # Genome Browser: System Design
 
-Draft v0.6 · 2026-12-05 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.7 · 2026-12-05 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.7:**
+- The catalog data model (§5) matches the B2.2 migration: database-generated identities that are never exposed, a public annotation set slug, no `files` column, immutable sets.
+- Import layout (§6.3): one shared `sequence/` directory per assembly plus one directory per annotation set. `manifest.tsv` is written last and marks a set complete. Registration is idempotent.
+- `NotFound` moves to B2.4 (§4.2). nginx denies dot-files under `/data` (F0.3).
 
 **Changes in v0.6:**
 - One maintainer, with development done by AI agents. The "two weeks, one developer" framing, the time budget and the day-based build order (old §13) are removed; the plan is `docs/implementation-plan.md`.
@@ -191,8 +196,8 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 - **Request IDs.** Every response carries an `X-Request-ID` header, set by middleware (B0.6) rather than declared per operation in the spec, and the request log line for each request includes it. Logs only; no metrics stack.
 - **Shared OpenAPI components.** A component (schema, parameter, response, security scheme) is added together with the first operation that uses it, because the lint rejects unused components. Every operation states `security` explicitly (`[]` for public ones such as `/health`). Fixed shapes for later:
   - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`.
-  - `parameters`: `AssemblyId` (path `asm`, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
-  - `responses` (ApiError body, B3.2): `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `Gone`; `TooManyRequests` with a `Retry-After` header.
+  - `parameters`: `AssemblyId` (path `asm`, the assembly accession, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
+  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized`, `Forbidden`, `Conflict`, `Gone` and `TooManyRequests` with a `Retry-After` header (B3.2).
 
 ### 4.3 Endpoints
 
@@ -247,10 +252,10 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 Implements HLD §4. Columns abbreviated. All timestamps `timestamptz`.
 
 ```sql
-organism       (id, scientific_name, taxon_id)
-assembly       (id, organism_id, name, accession, source, created_at)   -- e.g. GCF_016801865.2
-sequence       (id, assembly_id, name, length, aliases text[])           -- RefSeq NC_… names plus chromosome names
-annotation_set (id, assembly_id, source, release, is_default bool, files jsonb, imported_at)  -- immutable
+organism       (id, scientific_name, taxon_id unique)
+assembly       (id, organism_id, accession unique, name, source, created_at)  -- e.g. GCF_016801865.2
+sequence       (id, assembly_id, ordinal, name, length, aliases text[])       -- RefSeq NC_… names plus chromosome names
+annotation_set (id, assembly_id, slug, source, release, is_default bool, imported_at)  -- immutable
 
 app_user (id, email citext unique null, display_name null, password_hash null,
           lab null, role (contributor|admin|moderator), status (active|deleted|banned),
@@ -268,7 +273,7 @@ comment (id uuid, thread_id, author_id, body, status (visible|hidden|deleted),
 outbox (id bigserial, event_type, payload jsonb, created_at, processed_at)   -- [v2]
 ```
 
-`comment_count` and `last_activity_at` are updated in the same transaction as each comment write, so the marker query needs no aggregation. `annotation_set.is_default` marks the set shown by default (D22); at most one per assembly.
+`comment_count` and `last_activity_at` are updated in the same transaction as each comment write, so the marker query needs no aggregation. `annotation_set.is_default` marks the set shown by default (D22); a partial unique index allows at most one per assembly.
 
 [P] `comment_revision` holds one immutable row per prior version of a comment, written by an edit (D28). Its columns are set by the milestone that builds it.
 
@@ -298,6 +303,8 @@ HLD: "the current anchor is the newest AnchorVersion". After a liftover [v2], a 
 - **Account deletion (FR11):** in one transaction, clear `email`, `display_name`, `password_hash`, `lab`; set `status = deleted`; delete sessions. The row stays, so `comment.author_id` still points to it and the UI shows "deleted user".
   - When hosted, personal data remains in **backups** until they expire (30 days, section 7) and in **logs** until they rotate (14 days, section 8). The privacy policy has to say so.
 - **Feature context is a label supplied by the client** [P]: `{annotation_set_id, feature_id, feature_type, label}`. Annotation lives in files, not the database (HLD D5), so the server can't check it. A wrong label can't move a comment, because the anchor is the coordinates. [v2]: the server recomputes labels once features are queryable server-side.
+- **Catalog ids:** the `id` columns are database identities and never leave the server. The public ids are the accession and `annotation_set.slug`: a slug is unique per assembly, is the set's public id, its data directory name and `feature_context.annotation_set_id`, and is never `sequence`.
+- **Catalog immutability:** an annotation set is written once; nothing updates or deletes it. `sequence.ordinal` keeps FASTA order. Alias uniqueness across an assembly is enforced by the domain, not the schema.
 - **Outbox** [v2]: any write that must trigger something else (a mention, a notification) inserts an outbox row in the same transaction. A worker processes rows and marks them done; consumers must be idempotent, since a row can be delivered twice after a crash.
 
 ---
@@ -329,15 +336,29 @@ A shell script (`import.sh`, in the CLI image) runs steps 1–5 and then calls t
    - Sort, bgzip and index with tabix.
    - Build the gene text-search index with the JBrowse CLI (`jbrowse text-index`).
 4. Read sequence names and lengths from the FASTA index; read chromosome names (e.g. "1", "2", "3") from the NCBI assembly report and store them as aliases.
-5. Write everything to a **new** directory: `/data/<assembly>/<annotation_set_id>/`.
-6. `cli register-assembly`: in one transaction, register the assembly, sequences and annotation set in the catalog. The first set on an assembly becomes its default.
+5. Write everything to new directories (layout below). A finished directory is never modified.
+6. `cli register-assembly <set-dir>`: in one transaction, register the assembly, sequences and annotation set in the catalog. The first set on an assembly becomes its default. The CLI runs Flyway first, so an import needs no running API. Registration is idempotent: a registered set is reported and nothing is written. If registration fails, the files are kept and re-running the same command retries it.
 7. [H] Upload the processed files to object storage (backup; CDN origin in v2).
 
 Both prototype assemblies (*Culex* GCF_016801865.2 and *Aedes* AalbF5, GCF_035046485.1) come from NCBI RefSeq, so this one path covers both.
 
+Layout (written by `import.sh`, read by the CLI and the config builder):
+
+```
+/data/<accession>/sequence/        genomic.fna.gz(.fai, .gzi)  aliases.txt  assembly.tsv  assembly_report.txt
+/data/<accession>/<set-id>/        genes.gff.gz(.tbi)  trix/genes.gff.gz.ix(.ixx)  manifest.tsv
+/data/.import.lock, /data/.import-tmp/   dot-files: import lock and scratch space, never served
+```
+
+- **Shared FASTA.** `sequence/` is shared by every annotation set of an assembly, so a second release copies only the annotation files.
+- **Set id:** lowercase `<source>-<release>`, with each run of characters outside `[a-z0-9._]` replaced by `-` and the ends trimmed. `NCBI RefSeq` + `RS_2024_01` gives `ncbi-refseq-rs_2024_01`. It is unique per assembly and is also the folder name and the public annotation set id.
+- **Track id:** `annotations-<set-id>`. JBrowse's text index bakes this id in, so the import and the config builder share the rule.
+- **Manifests:** `aliases.txt` has one line per FASTA sequence, in index order: `name<TAB>alias…`. `assembly.tsv` and `manifest.tsv` are key-value TSV (the CLI image has no JSON tooling). `manifest.tsv` is written last, so its presence means the set is complete.
+- **Inputs:** `import.sh` accepts GCF accessions only. `--annotation-release` is required; `--annotation-source` defaults to `NCBI RefSeq`. `--mirror` selects the NCBI mirror (tests use a local copy of the fixture).
+
 ### 6.4 Caching genome files
 
-Annotation sets are immutable (HLD D4) and every set gets its own directory, so a URL's content never changes. nginx serves `/data/` with `Cache-Control: public, max-age=31536000, immutable`. Browsers re-use cached ranges on later visits, and in v2 the CDN can cache everything without an invalidation step.
+Annotation sets are immutable (HLD D4) and every set gets its own directory, so a URL's content never changes. nginx serves `/data/` with `Cache-Control: public, max-age=31536000, immutable`. Browsers re-use cached ranges on later visits, and in v2 the CDN can cache everything without an invalidation step. nginx denies dot-files under `/data/`.
 
 ### 6.5 Account deletion
 
@@ -496,6 +517,8 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 | D28 | Comment edit: `PATCH /comments/{cid}` with `{body, expected_revision}`; a stale revision returns 409. Each edit writes an immutable `comment_revision` row, and the history is read at `GET /comments/{cid}/revisions`. A deleted comment keeps its revisions, hidden. `PUT` stays create-only, so D12 is unchanged | Edit through `PUT` (same ID with a different body is a 409 under D12); no edit history | An expected revision stops two edits silently overwriting each other, and idempotent create is unchanged. History keeps the record honest and lets the UI show "edited" |
 | D29 | Test strategy and CI. Layers: domain munit and scalacheck properties; Testcontainers Postgres with doobie `check` on every query; in-process HTTP tests with the generated client, every exchange validated against `openapi.yaml`; CLI; `import.sh` in bats against a local NCBI mirror of `test/fixtures/tiny`; frontend Vitest and Testing Library with an injected fake API; Playwright e2e on the full Compose stack over HTTPS (about 10–15 golden paths). e2e asserts on DOM and API, never canvas pixels. Critical cases: single-base, last-base and touching ranges; exon numbering on both strands; idempotent PUT (same → one row, different → 409); account deletion leaves no personal fields; only the author deletes; anonymous reads work and anonymous writes fail. GitHub Actions runs the same jobs as a local `check-all` script: on every PR, Chromium e2e; nightly, Firefox, WebKit and a dependency audit. Real Culex and Aedes imports and the bytes measurement run locally only. Each task passes the local check before its commit; CI must be green once `main` is pushed | Manual checks only; Cypress; MSW for component tests | Agent-written code needs checks at every layer, because the maintainer's review time is the scarce resource |
 | D30 | The thread panel is our own React side panel next to the view, fed by a store the menu handlers write to, not JBrowse's `ModalWidget` | The JBrowse modal widget (the 4.3.0 default for widgets) | The modal covers the view and its markers, and our own DOM is simpler to test with Testing Library and Playwright. Spike evidence: `docs/spike-results.md` section 4 |
+| D31 | Import layout: one `sequence/` directory per assembly shared by its annotation sets, plus one directory per set. The public set id is a slug from source and release; internal ids are never exposed | One directory per set with its own FASTA (v0.6 §6.3); bigint ids in URLs | A second release doesn't copy the genome. Deterministic folder names make a retry target the same directory. Private ids can change without breaking URLs |
+| D32 | The CLI runs Flyway itself, and registration is idempotent. Failed registration is retried by re-running the same import command | The API runs migrations on start; registration as a separate manual step | Imports work with the API stopped, and a crash between writing files and registering loses nothing |
 
 ---
 

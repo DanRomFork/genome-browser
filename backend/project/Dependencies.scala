@@ -52,6 +52,8 @@ object Dependencies {
     "org.typelevel" %% "munit-cats-effect" % V.munitCatsEffect % Test
   )
 
+  val doobieMunitTest = Seq("org.tpolecat" %% "doobie-munit" % V.doobie % Test)
+
   val munitScalacheckTest = Seq(
     "org.scalameta" %% "munit-scalacheck" % V.munitScalacheck % Test
   )
