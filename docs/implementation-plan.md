@@ -4,7 +4,7 @@ v0.2 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0.1 and B0.2 done. Next: B0.3.
+**Status:** P and B0.1–B0.3 done. Next: B0.4.
 
 ## How the work runs
 
@@ -92,7 +92,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 - **B0.1** Shared fixtures: `test/fixtures/tiny` extended to NCBI shape (region lines, assembly report with aliases, `md5checksums.txt`, overlapping genes, two transcripts of one gene, a single-exon gene, a gene ending at the last base, minus strand); `.gitattributes` updated.
 - **B0.2** Remove the spike code from the tree (kept in history by P.6).
-- **B0.3** OpenAPI components (shared `Error` schema, cookie security scheme, shared parameters) and `@redocly/cli lint` with a pinned ruleset.
+- **B0.3** OpenAPI error model (`ApiError`, `ErrorCode`), `security` stated on every operation, 503 on `/health`, and `redocly lint` (`npm run lint:api`, ruleset in `api/redocly.yaml`). Other shared components are added with their first operation (system design §4).
 - **B0.4** CI workflow and the local `check-all` script: backend, contract, and the existing frontend build and test jobs.
 - **B0.5** `testkit` module: Testcontainers Postgres as a `Resource`, Flyway migrate once per JVM, transaction-rollback helper.
 - **B0.6** `Main` as one resource graph: DB config, Hikari, Flyway on start, middleware (error mapping to the §4.2 body, request ID, request log line), then Ember.

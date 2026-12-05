@@ -14,6 +14,7 @@ paths:
       summary: Liveness check
       tags: [health]
       x-jvm-package: health
+      security: []
       responses:
         "200":
           description: The API is up.
@@ -21,7 +22,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
+  responses:
+    ServiceUnavailable:
+      description: A dependency (the database) is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
     Health:
       type: object
@@ -30,3 +40,35 @@ components:
         status:
           type: string
           enum: [ok]
+    ApiError:
+      type: object
+      description: Body of every non-2xx response.
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ApiErrorDetail"
+    ApiErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+          description: Human-readable; not for branching on.
+    ErrorCode:
+      type: string
+      description: >-
+        Machine-readable error code. invalid_request 400, unauthenticated 401,
+        forbidden 403, not_found 404, conflict 409, gone 410, rate_limited 429,
+        internal 500, unavailable 503.
+      enum:
+        - invalid_request
+        - unauthenticated
+        - forbidden
+        - not_found
+        - conflict
+        - gone
+        - rate_limited
+        - internal
+        - unavailable

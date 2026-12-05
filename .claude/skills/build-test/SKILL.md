@@ -26,6 +26,7 @@ Requires JDK 21 and Node >= 22.12.
 - Install: `npm ci`
 - Dev server: `npm run dev` (proxies `/api` to localhost:8080)
 - Build: `npm run build`; tests: `npm test` (vitest); types: `npm run typecheck`
+- Contract lint: `npm run lint:api` (redocly, ruleset in `api/redocly.yaml`; must pass; rejects unused components)
 - `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and also runs automatically before dev, build, test, and typecheck.
 
 ## Test fixtures (run from the repo root)

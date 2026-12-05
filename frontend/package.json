@@ -7,6 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "lint:api": "redocly lint ../api/openapi.yaml --config ../api/redocly.yaml",
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "predev": "npm run gen:api",
     "dev": "vite",
@@ -22,6 +23,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@redocly/cli": "2.87.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

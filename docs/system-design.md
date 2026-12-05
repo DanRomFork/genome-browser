@@ -178,17 +178,21 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 
 ### 4.1 Authentication
 
-- Session cookie: random ID, stored hashed in the `session` table; `HttpOnly`, `Secure`, `SameSite=Lax`. Sessions expire after 30 days without use. Logging out, deleting the account or (v2) banning deletes the sessions at once.
+- Session cookie `gb_session`: random ID, stored hashed in the `session` table; `HttpOnly`, `Secure`, `SameSite=Lax`. Sessions expire after 30 days without use. Logging out, deleting the account or (v2) banning deletes the sessions at once.
 - Writes also require the `Origin` header to match the site (CSRF protection on top of `SameSite`).
 - Passwords hashed with Argon2id; minimum length 12.
 
 ### 4.2 Conventions
 
 - **Sequence names.** `seq` is the sequence name as it appears in the FASTA file (for NCBI assemblies, the RefSeq accession such as `NC_…`). The server also accepts any alias from the catalog. The comments adapter reports the catalog names as its refNames, so JBrowse passes the same names back.
-- **Errors.** Body `{"error": {"code": "…", "message": "…"}}` with status 400 (validation), 401 (not signed in), 403 (not allowed), 404, 409 (conflict), 410 (thread deleted), 429 (rate limit, with `Retry-After`).
+- **Errors.** Every error body is the `ApiError` schema: `{"error": {"code": ErrorCode, "message": "…"}}`. `ErrorCode` and status: `invalid_request` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404, `conflict` 409, `gone` 410 (thread deleted), `rate_limited` 429 (with `Retry-After`), `internal` 500, `unavailable` 503.
 - **Idempotent creates.** The client generates the UUID and sends `PUT`. If a row with that ID exists with the same author and body, the server returns 200 with the existing row; if it differs, 409.
 - **Timestamps.** ISO 8601 in UTC.
-- **Request IDs.** Every response carries a request ID header, and the request log line for each request includes it. Logs only; no metrics stack.
+- **Request IDs.** Every response carries an `X-Request-ID` header, set by middleware (B0.6) rather than declared per operation in the spec, and the request log line for each request includes it. Logs only; no metrics stack.
+- **Shared OpenAPI components.** A component (schema, parameter, response, security scheme) is added together with the first operation that uses it, because the lint rejects unused components. Every operation states `security` explicitly (`[]` for public ones such as `/health`). Fixed shapes for later:
+  - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`.
+  - `parameters`: `AssemblyId` (path `asm`, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
+  - `responses` (ApiError body, B3.2): `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `Gone`; `TooManyRequests` with a `Retry-After` header.
 
 ### 4.3 Endpoints
 

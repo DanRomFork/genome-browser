@@ -1,0 +1,6 @@
+telemetry: off
+extends:
+  - recommended-strict
+rules:
+  operation-4xx-response: off
+  info-license: off
