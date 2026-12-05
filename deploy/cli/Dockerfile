@@ -38,6 +38,7 @@ COPY --from=jbrowse /opt/jbrowse/ /opt/jbrowse/
 RUN ln -s /opt/jbrowse/node_modules/.bin/jbrowse /usr/local/bin/jbrowse
 COPY --from=build /src/backend/cli/target/universal/stage/ /opt/genome-browser/
 ENV PATH=/opt/genome-browser/bin:$PATH
+COPY --chmod=755 deploy/import.sh /usr/local/bin/import.sh
 WORKDIR /data
 USER app
 CMD ["genome-browser", "--help"]
@@ -48,6 +49,7 @@ USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bats bats-assert bats-support bats-file \
  && rm -rf /var/lib/apt/lists/*
+ENV BATS_LIB_PATH=/usr/lib/bats
 USER app
 
 FROM base AS cli

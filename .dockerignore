@@ -3,6 +3,7 @@
 !api/openapi.yaml
 !backend/
 !deploy/cli/jbrowse/
+!deploy/import.sh
 backend/**/target/
 backend/.bsp/
 backend/.metals/
