@@ -5,8 +5,8 @@ import cats.syntax.all.*
 import doobie.*
 import doobie.implicits.*
 import genomebrowser.domain.accounts.*
+import org.postgresql.util.PSQLException
 
-import java.sql.SQLException
 import java.time.Instant
 
 trait AccountService[F[_]] {
@@ -20,6 +20,11 @@ trait AccountService[F[_]] {
 
 object AccountService {
   private val UniqueViolation = "23505"
+  private val EmailUniqueConstraint = "app_user_email_key"
+
+  private def isEmailUniqueViolation(e: PSQLException): Boolean =
+    e.getSQLState == UniqueViolation &&
+      Option(e.getServerErrorMessage).flatMap(m => Option(m.getConstraint)).contains(EmailUniqueConstraint)
   private val MaxEmailKeyLength = 320
 
   /** Effectful because it makes the dummy hash that unknown emails are verified against. */
@@ -35,7 +40,7 @@ object AccountService {
           session <- SecretTokens.generate[F]
           at <- now
           result <- createAccount(account, hash, session, at).transact(xa).recover {
-            case e: SQLException if e.getSQLState == UniqueViolation => SignUpResult.EmailTaken
+            case e: PSQLException if isEmailUniqueViolation(e) => SignUpResult.EmailTaken
           }
         } yield result
 

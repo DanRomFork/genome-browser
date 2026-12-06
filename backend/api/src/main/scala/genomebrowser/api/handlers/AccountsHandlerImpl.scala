@@ -6,16 +6,47 @@ import genomebrowser.api.ApiErrors
 import genomebrowser.api.accounts.AccountsMapping
 import genomebrowser.api.auth.SessionCookies
 import genomebrowser.api.generated.accounts.AccountsHandler
-import genomebrowser.api.generated.accounts.AccountsResource.{AuthError, GetMeResponse, LogInResponse, LogOutResponse}
-import genomebrowser.api.generated.definitions.{ErrorCode, LoginRequest}
-import genomebrowser.db.accounts.{AccountService, LoginResult, SessionService}
-import genomebrowser.domain.accounts.AuthenticatedUser
+import genomebrowser.api.generated.accounts.AccountsResource.{
+  AuthError,
+  GetMeResponse,
+  LogInResponse,
+  LogOutResponse,
+  SignUpResponse
+}
+import genomebrowser.api.generated.definitions.{ErrorCode, LoginRequest, SignUpRequest}
+import genomebrowser.db.accounts.{AccountService, LoginResult, SessionService, SignUpResult}
+import genomebrowser.domain.accounts.{AccountError, AuthenticatedUser, NewAccount}
 
 final class AccountsHandlerImpl[F[_]: Monad](
     accounts: AccountService[F],
     sessions: SessionService[F],
     cookies: SessionCookies
 ) extends AccountsHandler[F, AuthenticatedUser] {
+  private val InvalidInvite = "This invite link is invalid or has expired"
+
+  override def signUp(respond: SignUpResponse.type)(body: SignUpRequest): F[SignUpResponse] =
+    NewAccount.from(body.inviteToken, body.email, body.displayName, body.password, body.acceptTerms) match {
+      case Left(errors) =>
+        val message =
+          if (errors.contains(AccountError.InvalidToken)) InvalidInvite
+          else errors.map(_.message).mkString("; ")
+        (respond.BadRequest(ApiErrors.body(ErrorCode.members.InvalidRequest, message)): SignUpResponse).pure[F]
+      case Right(account) =>
+        accounts.signUp(account).map {
+          case SignUpResult.SignedUp(user, session) =>
+            respond.Created(AccountsMapping.me(user), cookies.issue(session))
+          case SignUpResult.InvalidInvite =>
+            respond.BadRequest(ApiErrors.body(ErrorCode.members.InvalidRequest, InvalidInvite))
+          case SignUpResult.EmailMismatch =>
+            respond.BadRequest(
+              ApiErrors.body(ErrorCode.members.InvalidRequest, "This invite was issued for a different email address")
+            )
+          case SignUpResult.EmailTaken =>
+            respond.Conflict(
+              ApiErrors.body(ErrorCode.members.Conflict, "An account with this email address already exists")
+            )
+        }
+    }
 
   override def logIn(respond: LogInResponse.type)(body: LoginRequest): F[LogInResponse] =
     accounts.logIn(body.email, body.password).map {

@@ -56,6 +56,38 @@ paths:
                 $ref: "#/components/schemas/JBrowseConfig"
         "404":
           $ref: "#/components/responses/NotFound"
+  /signup:
+    post:
+      operationId: signUp
+      summary: Create an account from an invite and sign in
+      tags: [accounts]
+      x-jvm-package: accounts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+      responses:
+        "201":
+          description: Account created; the response sets the session cookie.
+          headers:
+            Set-Cookie:
+              description: "`gb_session` cookie for the new session."
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /login:
     post:
       operationId: logIn
@@ -160,6 +192,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+    Conflict:
+      description: The request conflicts with existing data.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     NotFound:
       description: The resource does not exist.
       content:
@@ -173,6 +211,30 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    SignUpRequest:
+      type: object
+      additionalProperties: false
+      required: [invite_token, email, display_name, password, accept_terms]
+      properties:
+        invite_token:
+          type: string
+          maxLength: 64
+          description: Token from the invite link. The format is checked by the handler on purpose, so that every malformed token gets the same invite message.
+        email:
+          type: string
+          maxLength: 320
+          description: Must be the address the invite was issued for. The handler trims, lowercases and validates it.
+        display_name:
+          type: string
+          maxLength: 200
+          description: Shown on comments. 1 to 60 characters after trimming; no control characters.
+        password:
+          type: string
+          maxLength: 1024
+          description: 12 to 256 characters (Unicode NFKC).
+        accept_terms:
+          type: boolean
+          description: Must be true. Accepts the terms, including publishing comments under CC BY 4.0.
     LoginRequest:
       type: object
       additionalProperties: false

@@ -4,7 +4,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.3:** the catalog registrar moves into B2.2, so B2.5 is the CLI command only.
 
-**Status:** P, B0, B1, B2, B3.1 and B3.2a done. Next: B3.2b.
+**Status:** P, B0, B1, B2, B3.1, B3.2a and B3.2b done. Next: B3.2c.
 
 **Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
