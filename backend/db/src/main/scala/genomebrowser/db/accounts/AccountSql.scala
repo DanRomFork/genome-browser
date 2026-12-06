@@ -44,6 +44,17 @@ private[db] object AccountSql {
     sql"""SELECT id, email, display_name, password_hash, created_at FROM app_user
           WHERE email = $email AND status = 'active' FOR UPDATE""".query[LoginRow]
 
+  // Row lock: serialises password writes for one user against each other and against the login rehash.
+  def lockActiveUserById(userId: Long): Query0[Long] =
+    sql"SELECT id FROM app_user WHERE id = $userId AND status = 'active' FOR UPDATE".query[Long]
+
+  // Same row lock, also returning the stored hash so a login can tell that the password changed since it verified.
+  def lockActiveUserHash(userId: Long): Query0[Option[String]] =
+    sql"SELECT password_hash FROM app_user WHERE id = $userId AND status = 'active' FOR UPDATE".query[Option[String]]
+
+  def updatePasswordHash(userId: Long, newHash: String): Update0 =
+    sql"UPDATE app_user SET password_hash = $newHash WHERE id = $userId AND status = 'active'".update
+
   def emailInUse(email: String): Query0[Boolean] =
     sql"SELECT EXISTS (SELECT 1 FROM app_user WHERE email = $email)".query[Boolean]
 
@@ -80,6 +91,23 @@ private[db] object AccountSql {
   def deleteUnusedResets(userId: Long): Update0 =
     sql"DELETE FROM password_reset WHERE user_id = $userId AND used_at IS NULL".update
 
+  final case class ResetRow(id: Long, userId: Long, email: Option[String], expiresAt: Instant, usedAt: Option[Instant])
+
+  // Unlocked: only finds whose locks to take first (lock order: login key, user row, reset row).
+  def resetOwner(tokenHash: Array[Byte]): Query0[(Long, Option[String])] =
+    sql"""SELECT r.user_id, u.email
+          FROM password_reset r JOIN app_user u ON u.id = r.user_id AND u.status = 'active'
+          WHERE r.token_hash = $tokenHash""".query[(Long, Option[String])]
+
+  // Joined to an active user, so the token of a deleted user is simply not found.
+  def lockReset(tokenHash: Array[Byte]): Query0[ResetRow] =
+    sql"""SELECT r.id, r.user_id, u.email, r.expires_at, r.used_at
+          FROM password_reset r JOIN app_user u ON u.id = r.user_id AND u.status = 'active'
+          WHERE r.token_hash = $tokenHash FOR UPDATE OF r""".query[ResetRow]
+
+  def markResetUsed(resetId: Long, now: Instant): Update0 =
+    sql"UPDATE password_reset SET used_at = $now WHERE id = $resetId".update
+
   def insertReset(tokenHash: Array[Byte], userId: Long, now: Instant, expiresAt: Instant): Update0 =
     sql"INSERT INTO password_reset (token_hash, user_id, created_at, expires_at) VALUES ($tokenHash, $userId, $now, $expiresAt)".update
 
@@ -89,6 +117,12 @@ private[db] object AccountSql {
     sql"""INSERT INTO session (id_hash, user_id, created_at, last_used_at, expires_at)
           SELECT $idHash::bytea, id, $now::timestamptz, $now::timestamptz, $expiresAt::timestamptz
           FROM app_user WHERE id = $userId AND status = 'active'""".update
+
+  def deleteSessionsOf(userId: Long): Update0 =
+    sql"DELETE FROM session WHERE user_id = $userId".update
+
+  def deleteOtherSessions(userId: Long, keep: Array[Byte]): Update0 =
+    sql"DELETE FROM session WHERE user_id = $userId AND id_hash <> $keep".update
 
   def sessionUser(idHash: Array[Byte], now: Instant): Query0[SessionRow] =
     sql"""SELECT u.id, u.email, u.display_name, u.created_at, s.last_used_at
@@ -102,14 +136,19 @@ private[db] object AccountSql {
     sql"DELETE FROM session WHERE id_hash = $idHash".update
 
   def deleteExpiredSessions(now: Instant): Update0 =
-    sql"DELETE FROM session WHERE expires_at <= $now".update
+    sql"""DELETE FROM session WHERE id_hash IN (
+            SELECT id_hash FROM session WHERE expires_at <= $now FOR UPDATE SKIP LOCKED)""".update
+
+  def sessionExists(idHash: Array[Byte], userId: Long): Query0[Boolean] =
+    sql"SELECT EXISTS (SELECT 1 FROM session WHERE id_hash = $idHash AND user_id = $userId)".query[Boolean]
 
   // login failures
   // Serialises attempts per key for the rest of the transaction; one row so doobie can check it.
   def lockLoginKey(key: String): Query0[Boolean] =
     sql"SELECT true FROM pg_advisory_xact_lock(hashtextextended($key, 0))".query[Boolean]
 
-  // SKIP LOCKED: never waits on a row another transaction holds, so the global prune cannot deadlock.
+  // SKIP LOCKED: never waits on a row another transaction holds, so the global prunes cannot deadlock.
+  // (deleteExpiredSessions above does the same.)
   def pruneLoginFailures(before: Instant): Update0 =
     sql"""DELETE FROM login_failure WHERE ctid IN (
             SELECT ctid FROM login_failure WHERE attempted_at <= $before FOR UPDATE SKIP LOCKED)""".update

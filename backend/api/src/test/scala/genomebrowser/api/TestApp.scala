@@ -10,7 +10,9 @@ import genomebrowser.db.accounts.{
   AdminAccounts,
   Argon2Params,
   Argon2PasswordHasher,
+  ChangePasswordResult,
   LoginResult,
+  ResetPasswordResult,
   SessionService,
   SignUpResult
 }
@@ -37,6 +39,10 @@ object TestApp {
   val noAccounts: AccountService[IO] = new AccountService[IO] {
     override def signUp(account: NewAccount): IO[SignUpResult] = IO.pure(SignUpResult.InvalidInvite)
     override def logIn(email: String, password: String): IO[LoginResult] = IO.pure(LoginResult.InvalidCredentials)
+    override def changePassword(who: AuthenticatedUser, current: String, next: NewPassword): IO[ChangePasswordResult] =
+      IO.pure(ChangePasswordResult.WrongPassword)
+    override def resetPassword(token: SecretToken, next: NewPassword): IO[ResetPasswordResult] =
+      IO.pure(ResetPasswordResult.InvalidToken)
   }
 
   def httpApp(

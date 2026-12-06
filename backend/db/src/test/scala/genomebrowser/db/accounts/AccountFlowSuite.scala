@@ -457,20 +457,20 @@ class AccountFlowSuite extends DatabaseSuite {
     }
   }
 
-  dbTest("a login that loses the rehash race still gets a session and the newer hash survives") { xa =>
+  /** A login whose rehash is computed while another request replaces the stored hash with `replacement`. */
+  private def loginRacingWith(xa: Transactor[IO], replacement: IO[PasswordHash]) =
     for {
       c <- clock()
       fast <- hasher(Argon2Params.Fast)
       prod <- hasher(Argon2Params.Production)
       fastSvc <- service(xa, c, fast)
       _ <- signUp(xa, c, fastSvc)
-      newer = "$argon2id$v=19$m=16,t=1,p=1$bmV3ZXI$bmV3ZXJoYXNo"
+      newer <- replacement
       armed <- Ref.of[IO, Boolean](false)
       racing = new PasswordHasher[IO] {
-        // Another request changes the password while this login computes its replacement hash.
         def hash(p: NewPassword): IO[PasswordHash] =
           prod.hash(p) <* armed.get.flatMap(on =>
-            IO.whenA(on)(sql"UPDATE app_user SET password_hash = $newer".update.run.transact(xa).void)
+            IO.whenA(on)(sql"UPDATE app_user SET password_hash = ${newer.value}".update.run.transact(xa).void)
           )
         def verify(p: Password, h: PasswordHash): IO[Boolean] = prod.verify(p, h)
         def needsRehash(h: PasswordHash): Boolean = prod.needsRehash(h)
@@ -480,11 +480,64 @@ class AccountFlowSuite extends DatabaseSuite {
       r <- svc.logIn("ann@example.org", Pw)
       after <- sql"SELECT password_hash FROM app_user".query[String].unique.transact(xa)
       sessions <- count("SELECT count(*) FROM session").transact(xa)
-    } yield {
+      failures <- count("SELECT count(*) FROM login_failure").transact(xa)
+    } yield (r, newer.value, after, sessions, failures)
+
+  private def hashFor(password: String): IO[PasswordHash] =
+    hasher(Argon2Params.Production).flatMap(h =>
+      h.hash(NewPassword.from(password).fold(e => sys.error(e.message), identity))
+    )
+
+  dbTest("a login whose hash was replaced by one for a different password is refused, and the newer hash survives") {
+    xa =>
+      loginRacingWith(xa, hashFor("some entirely other passphrase")).map { case (r, newer, after, sessions, failures) =>
+        assertEquals(r, LoginResult.InvalidCredentials)
+        assertEquals(after, newer)
+        assertEquals(sessions, 1L, "only the sign-up session; the refused login creates none")
+        assertEquals(failures, 1L, "the failure stays recorded")
+      }
+  }
+
+  dbTest(
+    "a login whose hash was replaced by another hash of the same password still gets a session; the newer hash survives"
+  ) { xa =>
+    loginRacingWith(xa, hashFor(Pw)).map { case (r, newer, after, sessions, failures) =>
       assert(r.isInstanceOf[LoginResult.LoggedIn], r.toString)
       assertEquals(after, newer)
       assertEquals(sessions, 2L)
+      assertEquals(failures, 0L)
     }
+  }
+
+  dbTest("a hasher failure while re-verifying after a lost rehash race propagates; it is not InvalidCredentials") {
+    xa =>
+      for {
+        c <- clock()
+        fast <- hasher(Argon2Params.Fast)
+        prod <- hasher(Argon2Params.Production)
+        fastSvc <- service(xa, c, fast)
+        _ <- signUp(xa, c, fastSvc)
+        newer <- hashFor(Pw)
+        verifies <- Ref.of[IO, Int](0)
+        armed <- Ref.of[IO, Boolean](false)
+        boom = new RuntimeException("hasher unavailable")
+        racing = new PasswordHasher[IO] {
+          def hash(p: NewPassword): IO[PasswordHash] =
+            prod.hash(p) <* armed.get.flatMap(on =>
+              IO.whenA(on)(sql"UPDATE app_user SET password_hash = ${newer.value}".update.run.transact(xa).void)
+            )
+          def verify(p: Password, h: PasswordHash): IO[Boolean] =
+            verifies.updateAndGet(_ + 1).flatMap(n => if (n >= 2) IO.raiseError(boom) else prod.verify(p, h))
+          def needsRehash(h: PasswordHash): Boolean = prod.needsRehash(h)
+        }
+        svc <- service(xa, c, racing)
+        _ <- armed.set(true)
+        r <- svc.logIn("ann@example.org", Pw).attempt
+        sessions <- count("SELECT count(*) FROM session").transact(xa)
+      } yield {
+        assertEquals(r.left.map(_.getMessage), Left("hasher unavailable"))
+        assertEquals(sessions, 1L)
+      }
   }
 
   dbTest("a failed login does not rehash or create a session") { xa =>

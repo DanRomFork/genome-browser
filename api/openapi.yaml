@@ -159,6 +159,51 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /me/password:
+    post:
+      operationId: changePassword
+      summary: Change the password; other sessions end
+      tags: [accounts]
+      x-jvm-package: accounts
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed; this session stays, every other session ended.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /password-reset:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with a reset token from the admin CLI
+      tags: [accounts]
+      x-jvm-package: accounts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "204":
+          description: Password set; every session of the user ended. Sign in next.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     sessionCookie:
@@ -261,6 +306,31 @@ components:
         password:
           type: string
           maxLength: 1024
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
+        new_password:
+          type: string
+          maxLength: 1024
+          description: 12 to 256 characters (Unicode NFKC).
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [reset_token, new_password]
+      properties:
+        reset_token:
+          type: string
+          maxLength: 64
+          description: Token from the reset link. The format is checked by the handler on purpose, so that every malformed token gets the same reset message.
+        new_password:
+          type: string
+          maxLength: 1024
+          description: 12 to 256 characters (Unicode NFKC).
     Me:
       type: object
       additionalProperties: false

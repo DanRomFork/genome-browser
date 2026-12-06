@@ -19,6 +19,20 @@ object LoginResult {
   final case class RateLimited(retryAfterSeconds: Long) extends LoginResult
 }
 
+sealed trait ChangePasswordResult
+object ChangePasswordResult {
+  case object Changed extends ChangePasswordResult
+  case object WrongPassword extends ChangePasswordResult
+  case object NotSignedIn extends ChangePasswordResult
+  final case class RateLimited(retryAfterSeconds: Long) extends ChangePasswordResult
+}
+
+sealed trait ResetPasswordResult
+object ResetPasswordResult {
+  case object Reset extends ResetPasswordResult
+  case object InvalidToken extends ResetPasswordResult
+}
+
 final case class IssuedToken(token: SecretToken, expiresAt: Instant)
 
 sealed trait InviteResult

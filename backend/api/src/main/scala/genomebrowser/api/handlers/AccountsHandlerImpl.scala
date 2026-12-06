@@ -8,14 +8,29 @@ import genomebrowser.api.auth.SessionCookies
 import genomebrowser.api.generated.accounts.AccountsHandler
 import genomebrowser.api.generated.accounts.AccountsResource.{
   AuthError,
+  ChangePasswordResponse,
   GetMeResponse,
   LogInResponse,
   LogOutResponse,
+  ResetPasswordResponse,
   SignUpResponse
 }
-import genomebrowser.api.generated.definitions.{ErrorCode, LoginRequest, SignUpRequest}
-import genomebrowser.db.accounts.{AccountService, LoginResult, SessionService, SignUpResult}
-import genomebrowser.domain.accounts.{AccountError, AuthenticatedUser, NewAccount}
+import genomebrowser.api.generated.definitions.{
+  ChangePasswordRequest,
+  ErrorCode,
+  LoginRequest,
+  PasswordResetRequest,
+  SignUpRequest
+}
+import genomebrowser.db.accounts.{
+  AccountService,
+  ChangePasswordResult,
+  LoginResult,
+  ResetPasswordResult,
+  SessionService,
+  SignUpResult
+}
+import genomebrowser.domain.accounts.{AccountError, AuthenticatedUser, NewAccount, NewPassword, SecretToken}
 
 final class AccountsHandlerImpl[F[_]: Monad](
     accounts: AccountService[F],
@@ -62,6 +77,59 @@ final class AccountsHandlerImpl[F[_]: Monad](
           retryAfter.toString
         )
     }
+
+  override def changePassword(respond: ChangePasswordResponse.type)(
+      authContext: Either[AuthError, AuthenticatedUser],
+      body: ChangePasswordRequest
+  ): F[ChangePasswordResponse] =
+    authContext match {
+      case Left(_) =>
+        (respond.Unauthorized(
+          ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in")
+        ): ChangePasswordResponse)
+          .pure[F]
+      case Right(au) =>
+        NewPassword.from(body.newPassword) match {
+          case Left(error) =>
+            (respond.BadRequest(
+              ApiErrors.body(ErrorCode.members.InvalidRequest, error.message)
+            ): ChangePasswordResponse)
+              .pure[F]
+          case Right(next) =>
+            accounts.changePassword(au, body.currentPassword, next).map {
+              case ChangePasswordResult.Changed     => respond.NoContent
+              case ChangePasswordResult.NotSignedIn =>
+                respond.Unauthorized(ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in"))
+              case ChangePasswordResult.WrongPassword =>
+                respond.Forbidden(ApiErrors.body(ErrorCode.members.Forbidden, "Current password is incorrect"))
+              case ChangePasswordResult.RateLimited(retryAfter) =>
+                respond.TooManyRequests(
+                  ApiErrors.body(ErrorCode.members.RateLimited, "Too many failed sign-in attempts; try again later"),
+                  retryAfter.toString
+                )
+            }
+        }
+    }
+
+  override def resetPassword(
+      respond: ResetPasswordResponse.type
+  )(body: PasswordResetRequest): F[ResetPasswordResponse] = {
+    val invalidToken = ApiErrors.body(ErrorCode.members.InvalidRequest, "This reset link is invalid or has expired")
+    SecretToken.from(body.resetToken) match {
+      case Left(_)      => (respond.BadRequest(invalidToken): ResetPasswordResponse).pure[F]
+      case Right(token) =>
+        NewPassword.from(body.newPassword) match {
+          case Left(error) =>
+            (respond.BadRequest(ApiErrors.body(ErrorCode.members.InvalidRequest, error.message)): ResetPasswordResponse)
+              .pure[F]
+          case Right(next) =>
+            accounts.resetPassword(token, next).map {
+              case ResetPasswordResult.Reset        => respond.NoContent
+              case ResetPasswordResult.InvalidToken => respond.BadRequest(invalidToken)
+            }
+        }
+    }
+  }
 
   override def logOut(respond: LogOutResponse.type)(
       authContext: Either[AuthError.Forbidden.type, Option[AuthenticatedUser]]
