@@ -886,7 +886,7 @@ components:
           type: string
           minLength: 1
           maxLength: 140
-          description: Plain text from the first visible comment, whitespace collapsed, cut to 140 characters (ending in an ellipsis when cut).
+          description: The first visible comment as plain text (Markdown removed), whitespace collapsed, cut to 140 characters (ending in an ellipsis when cut).
         author:
           $ref: "#/components/schemas/Author"
         feature_label:

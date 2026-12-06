@@ -16,6 +16,7 @@ object Dependencies {
     val log4cats = "2.8.0"
     val testcontainers = "2.0.5"
     val password4j = "1.8.4"
+    val commonmark = "0.33.0"
   }
 
   val doobie = Seq(
@@ -40,6 +41,13 @@ object Dependencies {
     // generated guardrail code imports the client package
     "org.http4s" %% "http4s-client" % V.http4s
   ) ++ circe
+
+  val commonmark = Seq(
+    "org.commonmark" % "commonmark" % V.commonmark,
+    "org.commonmark" % "commonmark-ext-gfm-tables" % V.commonmark,
+    "org.commonmark" % "commonmark-ext-gfm-strikethrough" % V.commonmark,
+    "org.commonmark" % "commonmark-ext-task-list-items" % V.commonmark
+  )
 
   val password4j = Seq("com.password4j" % "password4j" % V.password4j)
 

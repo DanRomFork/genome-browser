@@ -13,7 +13,7 @@
 - `deploy/`: placeholder only for now; Compose, nginx, Dockerfiles and `import.sh` come with the plan's B1 and B2 milestones.
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 
-Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dependencies and must not pull in effect or DB libraries.
+Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dependencies except pure libraries recorded in D36 (currently commonmark-java); it must not pull in effect or DB libraries.
 
 ## API contract
 
