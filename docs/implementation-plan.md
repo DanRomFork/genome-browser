@@ -4,7 +4,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.3:** the catalog registrar moves into B2.2, so B2.5 is the CLI command only.
 
-**Status:** P, B0, B1, B2 and B3 done. Next: B4.1.
+**Status:** P, B0, B1, B2, B3 and B4.1 done. Next: B4.2.
 
 **Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
@@ -139,7 +139,8 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 - **B4.1** Domain rules: thread visibility, body rules (1–10,000 characters).
 - **B4.2** Thread, anchor and comment migrations (`int8range`, the gist index, the unique partial index).
-- **B4.3** `GET` and `PUT /threads/{id}`: idempotent create, 409 on a different body, 410 for deleted threads.
+- **B4.3a** Thread create and read in the database layer: idempotent create (same body replays, a different body conflicts), thread gone for deleted or hidden threads.
+- **B4.3b** `GET` and `PUT /threads/{id}`: idempotent create, 409 on a different body, 410 for deleted or hidden threads.
 - **B4.4** `PUT /threads/{id}/comments/{cid}` (reply) and `DELETE /comments/{cid}`.
 - **B4.5** Markers: bins above 500 threads, past-end clamping, range edges.
 - **B4.6** Per-user rate limit on new comments, counted in the DB.
