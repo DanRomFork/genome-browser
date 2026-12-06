@@ -77,6 +77,11 @@ private[db] object CommentSql {
   def lockActiveUser(userId: Long): Query0[Long] =
     sql"SELECT id FROM app_user WHERE id = $userId AND status = 'active' FOR NO KEY UPDATE".query[Long]
 
+  // Any status: deleting a comment does not refund the limit. Served by comment_author_created.
+  def recentCommentTimes(authorId: Long, after: Instant): Query0[Instant] =
+    sql"SELECT created_at FROM comment WHERE author_id = $authorId AND created_at > $after ORDER BY created_at"
+      .query[Instant]
+
   def assemblyId(accession: String): Query0[Long] =
     sql"SELECT id FROM assembly WHERE accession = $accession".query[Long]
 

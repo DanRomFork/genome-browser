@@ -70,6 +70,8 @@ class ReplyDeleteConcurrencySuite extends CatsEffectSuite {
           val th = newThread()
           val r = reply("same")
           for {
+            // Each round starts after the previous one left the 20-per-hour window.
+            _ <- c.advance(java.time.Duration.ofHours(2))
             _ <- e.comments.createThread(a._1.id, th)
             rs <- List.fill(8)(e.comments.reply(a._1.id, th.id, r).attempt).parSequence.timeout(60.seconds)
             st <- threadStatus(xa, th.id)
@@ -102,6 +104,8 @@ class ReplyDeleteConcurrencySuite extends CatsEffectSuite {
           val th = newThread()
           val r = reply("same")
           for {
+            // Each round starts after the previous one left the 20-per-hour window.
+            _ <- c.advance(java.time.Duration.ofHours(2))
             _ <- e.comments.createThread(a._1.id, th)
             rs <- (e.comments.reply(a._1.id, th.id, r).attempt, e.comments.reply(b._1.id, th.id, r).attempt).parTupled
               .timeout(60.seconds)
@@ -156,6 +160,8 @@ class ReplyDeleteConcurrencySuite extends CatsEffectSuite {
         rounds <- (1 to 25).toList.traverse { _ =>
           val th = newThread()
           for {
+            // Each round starts after the previous one left the 20-per-hour window.
+            _ <- c.advance(java.time.Duration.ofHours(2))
             _ <- e.comments.createThread(a._1.id, th)
             opening <- openingId(xa, th.id)
             rs <- (
@@ -192,6 +198,8 @@ class ReplyDeleteConcurrencySuite extends CatsEffectSuite {
           val th = newThread()
           val r = reply("second")
           for {
+            // Each round starts after the previous one left the 20-per-hour window.
+            _ <- c.advance(java.time.Duration.ofHours(2))
             _ <- e.comments.createThread(a._1.id, th)
             _ <- e.comments.reply(b._1.id, th.id, r)
             opening <- openingId(xa, th.id)

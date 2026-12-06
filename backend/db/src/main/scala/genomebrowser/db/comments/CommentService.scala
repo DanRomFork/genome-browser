@@ -62,23 +62,35 @@ object CommentService {
               case None if !ThreadLoader.isVisible(threadStatus) =>
                 (ReplyResult.ThreadGone: ReplyResult).pure[ConnectionIO]
               case None =>
-                CommentSql
-                  .insertComment(request.id.value, thread.value, author.value, request.body.value, at)
-                  .run
-                  .flatMap { inserted =>
-                    if (inserted == 1)
-                      refreshThread(thread, Some(at)) *> replyView(request.id, author).map(ReplyResult.Created(_))
-                    else
-                      // Another user's transaction won the comment id and has committed; this statement now sees it.
-                      existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).map(
-                        _.getOrElse(
-                          throw new IllegalStateException(s"comment ${request.id.value} conflicted but is not found")
-                        )
-                      )
-                  }
+                rateLimit(author, at).flatMap {
+                  case Some(retryAfter) => (ReplyResult.RateLimited(retryAfter): ReplyResult).pure[ConnectionIO]
+                  case None             =>
+                    CommentSql
+                      .insertComment(request.id.value, thread.value, author.value, request.body.value, at)
+                      .run
+                      .flatMap { inserted =>
+                        if (inserted == 1)
+                          refreshThread(thread, Some(at)) *> replyView(request.id, author).map(ReplyResult.Created(_))
+                        else
+                          // Another user's transaction won the comment id and has committed; this statement now sees it.
+                          existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).map(
+                            _.getOrElse(
+                              throw new IllegalStateException(
+                                s"comment ${request.id.value} conflicted but is not found"
+                              )
+                            )
+                          )
+                      }
+                }
             }
         }
     }
+
+  // Runs under the author's row lock, so one user's parallel posts are counted one after the other.
+  private def rateLimit(author: UserId, at: Instant): ConnectionIO[Option[Long]] = {
+    val limit = CommentPolicy.NewCommentLimit
+    CommentSql.recentCommentTimes(author.value, at.minus(limit.window)).to[List].map(limit.decide(_, at))
+  }
 
   // None: the comment id is free.
   private def existingReply(
@@ -150,7 +162,12 @@ object CommentService {
               ThreadOrigin(author, request.assembly, r.sequence, r.span, request.body, request.featureContext)
             existing(request.id, requested, author).flatMap {
               case Some(outcome) => outcome.pure[ConnectionIO]
-              case None          => insert(author, request, r, requested, at, openingComment)
+              case None          =>
+                rateLimit(author, at).flatMap {
+                  case Some(retryAfter) =>
+                    (CreateThreadResult.RateLimited(retryAfter): CreateThreadResult).pure[ConnectionIO]
+                  case None => insert(author, request, r, requested, at, openingComment)
+                }
             }
         }
     }

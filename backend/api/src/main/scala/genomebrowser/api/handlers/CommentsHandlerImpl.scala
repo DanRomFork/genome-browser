@@ -83,6 +83,8 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
                     .body(ErrorCode.members.Conflict, "A thread with this id already exists with different content")
                 )
               case CreateThreadResult.Gone => respond.Gone(ApiErrors.body(ErrorCode.members.Gone, ThreadRemoved))
+              case CreateThreadResult.RateLimited(retryAfter) =>
+                respond.TooManyRequests(rateLimited, retryAfter.toString)
             }
         }
     }
@@ -115,6 +117,8 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
               case ReplyResult.ThreadGone  => respond.Gone(ApiErrors.body(ErrorCode.members.Gone, ThreadRemoved))
               case ReplyResult.CommentGone =>
                 respond.Gone(ApiErrors.body(ErrorCode.members.Gone, "This comment has been removed"))
+              case ReplyResult.RateLimited(retryAfter) =>
+                respond.TooManyRequests(rateLimited, retryAfter.toString)
             }
         }
     }
@@ -171,6 +175,9 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
       }
 
   private def notFound(message: String) = ApiErrors.body(ErrorCode.members.NotFound, message)
+
+  private def rateLimited =
+    ApiErrors.body(ErrorCode.members.RateLimited, "Too many new comments; try again later")
 
   private def notSignedIn = ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in")
 }

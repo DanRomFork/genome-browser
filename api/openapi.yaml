@@ -344,6 +344,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "410":
           $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /threads/{id}/comments/{cid}:
     put:
       operationId: createComment
@@ -389,6 +391,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "410":
           $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /comments/{cid}:
     delete:
       operationId: deleteComment

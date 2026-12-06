@@ -39,4 +39,5 @@ class CommentSqlSuite extends DatabaseSuite with IOChecker {
   test("lockComment")(check(lockComment(id)))
   test("markDeleted")(check(markDeleted(id, t)))
   test("commentRow")(check(commentRow(id)))
+  test("recentCommentTimes")(check(recentCommentTimes(1L, t)))
 }

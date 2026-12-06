@@ -10,6 +10,7 @@ object CreateThreadResult {
   final case class Invalid(message: String) extends CreateThreadResult
   case object Conflict extends CreateThreadResult
   case object Gone extends CreateThreadResult
+  final case class RateLimited(retryAfterSeconds: Long) extends CreateThreadResult
 }
 
 sealed trait ThreadLookup
@@ -28,6 +29,7 @@ object ReplyResult {
   case object Conflict extends ReplyResult
   case object ThreadGone extends ReplyResult
   case object CommentGone extends ReplyResult
+  final case class RateLimited(retryAfterSeconds: Long) extends ReplyResult
 }
 
 sealed trait DeleteCommentResult

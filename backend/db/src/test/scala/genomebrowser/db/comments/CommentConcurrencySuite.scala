@@ -167,6 +167,8 @@ class CommentConcurrencySuite extends CatsEffectSuite {
           }
           val reader: IO[List[ThreadLookup]] = e.repo.thread(id, Some(a._1.id)).replicateA(60)
           for {
+            // Each round starts after the previous one left the 20-per-hour window.
+            _ <- c.advance(java.time.Duration.ofHours(2))
             _ <- e.comments.createThread(a._1.id, req)
             rs <- (writer, List.fill(6)(reader).parSequence).parTupled.timeout(2.minutes).map(_._2.flatten)
           } yield rs
