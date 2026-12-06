@@ -25,6 +25,8 @@ private[db] object CommentSql {
       body: String
   )
 
+  final case class CommentOriginRow(threadId: UUID, authorId: Long, body: String, status: String)
+
   final case class CountsRow(
       visible: Int,
       hidden: Int,
@@ -130,6 +132,26 @@ private[db] object CommentSql {
                  preview_author_id = $previewAuthor,
                  last_activity_at = GREATEST(last_activity_at, COALESCE($activityAt::timestamptz, last_activity_at))
           WHERE id = $threadId""".update
+
+  def lockThread(id: UUID): Query0[String] =
+    sql"SELECT status FROM thread WHERE id = $id FOR UPDATE".query[String]
+
+  def commentOrigin(id: UUID): Query0[CommentOriginRow] =
+    sql"SELECT thread_id, author_id, body, status FROM comment WHERE id = $id".query[CommentOriginRow]
+
+  def commentThread(id: UUID): Query0[UUID] =
+    sql"SELECT thread_id FROM comment WHERE id = $id".query[UUID]
+
+  def lockComment(id: UUID): Query0[(Long, String)] =
+    sql"SELECT author_id, status FROM comment WHERE id = $id FOR UPDATE".query[(Long, String)]
+
+  // Keeps hidden_at when the comment was hidden first.
+  def markDeleted(id: UUID, now: Instant): Update0 =
+    sql"UPDATE comment SET status = 'deleted', deleted_at = $now WHERE id = $id".update
+
+  def commentRow(id: UUID): Query0[CommentRow] =
+    sql"""SELECT c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.created_at
+          FROM comment c JOIN app_user u ON u.id = c.author_id WHERE c.id = $id""".query[CommentRow]
 
   // Header and comments in one statement, so both come from one snapshot. The header uses the current anchor on the
   // assembly the thread was created on. A thread without comments yields one row with no comment.

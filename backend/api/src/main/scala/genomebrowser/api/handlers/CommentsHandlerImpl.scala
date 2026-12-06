@@ -5,11 +5,28 @@ import cats.syntax.all.*
 import genomebrowser.api.ApiErrors
 import genomebrowser.api.comments.CommentsMapping
 import genomebrowser.api.generated.comments.CommentsHandler
-import genomebrowser.api.generated.comments.CommentsResource.{AuthError, CreateThreadResponse, GetThreadResponse}
-import genomebrowser.api.generated.definitions.{ErrorCode, NewThread as NewThreadRequest}
-import genomebrowser.db.comments.{CommentRepository, CommentService, CreateThreadResult, ThreadLookup}
+import genomebrowser.api.generated.comments.CommentsResource.{
+  AuthError,
+  CreateCommentResponse,
+  CreateThreadResponse,
+  DeleteCommentResponse,
+  GetThreadResponse
+}
+import genomebrowser.api.generated.definitions.{
+  ErrorCode,
+  NewComment as NewCommentRequest,
+  NewThread as NewThreadRequest
+}
+import genomebrowser.db.comments.{
+  CommentRepository,
+  CommentService,
+  CreateThreadResult,
+  DeleteCommentResult,
+  ReplyResult,
+  ThreadLookup
+}
 import genomebrowser.domain.accounts.AuthenticatedUser
-import genomebrowser.domain.comments.{NewThread, ThreadId}
+import genomebrowser.domain.comments.{CommentBody, CommentId, NewReply, NewThread, ThreadId}
 
 import java.util.UUID
 
@@ -63,6 +80,57 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
                 )
               case CreateThreadResult.Gone => respond.Gone(ApiErrors.body(ErrorCode.members.Gone, ThreadRemoved))
             }
+        }
+    }
+
+  override def createComment(respond: CreateCommentResponse.type)(
+      authContext: Either[AuthError, AuthenticatedUser],
+      id: UUID,
+      cid: UUID,
+      body: NewCommentRequest
+  ): F[CreateCommentResponse] =
+    authContext match {
+      case Left(_)   => (respond.Unauthorized(notSignedIn): CreateCommentResponse).pure[F]
+      case Right(au) =>
+        CommentBody.from(body.body) match {
+          case Left(error) =>
+            (respond.BadRequest(ApiErrors.body(ErrorCode.members.InvalidRequest, error.message)): CreateCommentResponse)
+              .pure[F]
+          case Right(text) =>
+            service.reply(au.user.id, ThreadId(id), NewReply(CommentId(cid), text)).map {
+              case ReplyResult.Created(comment)  => respond.Created(CommentsMapping.comment(comment))
+              case ReplyResult.Replayed(comment) => respond.Ok(CommentsMapping.comment(comment))
+              case ReplyResult.NotSignedIn       => respond.Unauthorized(notSignedIn)
+              case ReplyResult.ThreadNotFound    =>
+                respond.NotFound(ApiErrors.body(ErrorCode.members.NotFound, "No thread with that id"))
+              case ReplyResult.Conflict =>
+                respond.Conflict(
+                  ApiErrors
+                    .body(ErrorCode.members.Conflict, "A comment with this id already exists with different content")
+                )
+              case ReplyResult.ThreadGone  => respond.Gone(ApiErrors.body(ErrorCode.members.Gone, ThreadRemoved))
+              case ReplyResult.CommentGone =>
+                respond.Gone(ApiErrors.body(ErrorCode.members.Gone, "This comment has been removed"))
+            }
+        }
+    }
+
+  override def deleteComment(respond: DeleteCommentResponse.type)(
+      authContext: Either[AuthError, AuthenticatedUser],
+      cid: UUID
+  ): F[DeleteCommentResponse] =
+    authContext match {
+      case Left(_)   => (respond.Unauthorized(notSignedIn): DeleteCommentResponse).pure[F]
+      case Right(au) =>
+        service.deleteComment(au.user.id, CommentId(cid)).map {
+          case DeleteCommentResult.Deleted     => respond.NoContent
+          case DeleteCommentResult.NotSignedIn => respond.Unauthorized(notSignedIn)
+          case DeleteCommentResult.NotFound    =>
+            respond.NotFound(ApiErrors.body(ErrorCode.members.NotFound, "No comment with that id"))
+          case DeleteCommentResult.NotAuthor =>
+            respond.Forbidden(
+              ApiErrors.body(ErrorCode.members.Forbidden, "Only the author can delete this comment")
+            )
         }
     }
 

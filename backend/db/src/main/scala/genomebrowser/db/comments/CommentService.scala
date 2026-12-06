@@ -18,6 +18,12 @@ trait CommentService[F[_]] {
     * removed thread is gone whatever the content.
     */
   def createThread(author: UserId, request: NewThread): F[CreateThreadResult]
+
+  /** Idempotent on the comment id: same thread, author and body replays, anything else conflicts. */
+  def reply(author: UserId, thread: ThreadId, request: NewReply): F[ReplyResult]
+
+  /** Only the author deletes; repeating the delete is a no-op. */
+  def deleteComment(who: UserId, id: CommentId): F[DeleteCommentResult]
 }
 
 object CommentService {
@@ -29,6 +35,95 @@ object CommentService {
           openingComment <- Async[F].delay(UUID.randomUUID())
           result <- create(author, request, at, openingComment).transact(xa)
         } yield result
+
+      override def reply(author: UserId, thread: ThreadId, request: NewReply): F[ReplyResult] =
+        now.flatMap(at => replyTx(author, thread, request, at).transact(xa))
+
+      override def deleteComment(who: UserId, id: CommentId): F[DeleteCommentResult] =
+        now.flatMap(at => deleteTx(who, id, at).transact(xa))
+    }
+
+  // Lock order: app_user, thread, comment.
+  private def replyTx(
+      author: UserId,
+      thread: ThreadId,
+      request: NewReply,
+      at: Instant
+  ): ConnectionIO[ReplyResult] =
+    CommentSql.lockActiveUser(author.value).option.flatMap {
+      case None    => (ReplyResult.NotSignedIn: ReplyResult).pure[ConnectionIO]
+      case Some(_) =>
+        CommentSql.lockThread(thread.value).option.flatMap {
+          case None               => (ReplyResult.ThreadNotFound: ReplyResult).pure[ConnectionIO]
+          case Some(threadStatus) =>
+            val requested = CommentOrigin(thread, author, request.body)
+            existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).flatMap {
+              case Some(outcome)                                 => outcome.pure[ConnectionIO]
+              case None if !ThreadLoader.isVisible(threadStatus) =>
+                (ReplyResult.ThreadGone: ReplyResult).pure[ConnectionIO]
+              case None =>
+                CommentSql
+                  .insertComment(request.id.value, thread.value, author.value, request.body.value, at)
+                  .run
+                  .flatMap { inserted =>
+                    if (inserted == 1)
+                      refreshThread(thread, Some(at)) *> replyView(request.id, author).map(ReplyResult.Created(_))
+                    else
+                      // Another user's transaction won the comment id and has committed; this statement now sees it.
+                      existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).map(
+                        _.getOrElse(
+                          throw new IllegalStateException(s"comment ${request.id.value} conflicted but is not found")
+                        )
+                      )
+                  }
+            }
+        }
+    }
+
+  // None: the comment id is free.
+  private def existingReply(
+      id: CommentId,
+      requested: CommentOrigin,
+      author: UserId,
+      threadVisible: Boolean
+  ): ConnectionIO[Option[ReplyResult]] =
+    CommentSql.commentOrigin(id.value).option.flatMap {
+      case None      => none[ReplyResult].pure[ConnectionIO]
+      case Some(row) =>
+        val stored = CommentOrigin(
+          ThreadId(row.threadId),
+          UserId(row.authorId),
+          ThreadLoader.stored("body", CommentBody.from(row.body))
+        )
+        if (stored != requested) Option(ReplyResult.Conflict: ReplyResult).pure[ConnectionIO]
+        else if (threadVisible && row.status == CommentStatus.Visible.dbValue)
+          replyView(id, author).map(v => Option(ReplyResult.Replayed(v): ReplyResult))
+        else Option(ReplyResult.CommentGone: ReplyResult).pure[ConnectionIO]
+    }
+
+  private def replyView(id: CommentId, viewer: UserId): ConnectionIO[CommentView] =
+    CommentSql.commentRow(id.value).unique.map(ThreadLoader.view(_, Some(viewer)))
+
+  private def deleteTx(who: UserId, id: CommentId, at: Instant): ConnectionIO[DeleteCommentResult] =
+    CommentSql.lockActiveUser(who.value).option.flatMap {
+      case None    => (DeleteCommentResult.NotSignedIn: DeleteCommentResult).pure[ConnectionIO]
+      case Some(_) =>
+        CommentSql.commentThread(id.value).option.flatMap {
+          case None           => (DeleteCommentResult.NotFound: DeleteCommentResult).pure[ConnectionIO]
+          case Some(threadId) =>
+            for {
+              _ <- CommentSql.lockThread(threadId).unique
+              locked <- CommentSql.lockComment(id.value).unique
+              result <-
+                if (locked._1 != who.value) (DeleteCommentResult.NotAuthor: DeleteCommentResult).pure[ConnectionIO]
+                else if (locked._2 == CommentStatus.Deleted.dbValue)
+                  (DeleteCommentResult.Deleted: DeleteCommentResult).pure[ConnectionIO]
+                else
+                  CommentSql.markDeleted(id.value, at).run *> refreshThread(ThreadId(threadId), None).as(
+                    DeleteCommentResult.Deleted: DeleteCommentResult
+                  )
+            } yield result
+        }
     }
 
   private final case class Resolved(

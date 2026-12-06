@@ -33,4 +33,10 @@ class CommentSqlSuite extends DatabaseSuite with IOChecker {
   )
   test("updateThreadDerived without values")(check(updateThreadDerived(id, "deleted", 0, None, None, None)))
   test("threadRows")(check(threadRows(id)))
+  test("lockThread")(check(lockThread(id)))
+  test("commentOrigin")(check(commentOrigin(id)))
+  test("commentThread")(check(commentThread(id)))
+  test("lockComment")(check(lockComment(id)))
+  test("markDeleted")(check(markDeleted(id, t)))
+  test("commentRow")(check(commentRow(id)))
 }

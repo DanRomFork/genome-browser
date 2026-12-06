@@ -1,6 +1,6 @@
 package genomebrowser.db.comments
 
-import genomebrowser.domain.comments.ThreadDetail
+import genomebrowser.domain.comments.{CommentView, ThreadDetail}
 
 sealed trait CreateThreadResult
 object CreateThreadResult {
@@ -17,4 +17,23 @@ object ThreadLookup {
   final case class Found(thread: ThreadDetail) extends ThreadLookup
   case object NotFound extends ThreadLookup
   case object Gone extends ThreadLookup
+}
+
+sealed trait ReplyResult
+object ReplyResult {
+  final case class Created(comment: CommentView) extends ReplyResult
+  final case class Replayed(comment: CommentView) extends ReplyResult
+  case object NotSignedIn extends ReplyResult
+  case object ThreadNotFound extends ReplyResult
+  case object Conflict extends ReplyResult
+  case object ThreadGone extends ReplyResult
+  case object CommentGone extends ReplyResult
+}
+
+sealed trait DeleteCommentResult
+object DeleteCommentResult {
+  case object Deleted extends DeleteCommentResult
+  case object NotFound extends DeleteCommentResult
+  case object NotAuthor extends DeleteCommentResult
+  case object NotSignedIn extends DeleteCommentResult
 }

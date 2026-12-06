@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.12 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.13 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.13:**
+- Reply and comment delete as built in B4.4 (§4.3, §5.3): the status codes for `PUT /threads/{id}/comments/{cid}` and `DELETE /comments/{cid}`, and the lock order for comment writes.
 
 **Changes in v0.12:**
 - `GET` and `PUT /threads/{id}` as built in B4.3b (§4.2, §4.3): reads are public, a create needs a session, and the 200/201/409/410 rules with the definition of "same" (D35). Optional response fields in comments responses are omitted, never `null` (§4.2, D35).
@@ -220,7 +223,7 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 - **Shared OpenAPI components.** A component (schema, parameter, response, security scheme) is added together with the first operation that uses it, because the lint rejects unused components. Every operation states `security` explicitly (`[]` for public ones such as `/health`). Fixed shapes for later:
   - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`. Guardrail runs it with `authImplementation = Simple` (D33).
   - `parameters`: `AssemblyId` (path `asm`, the assembly accession, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
-  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized` and `Forbidden` (B3.2a); `Conflict` (B3.2b); `TooManyRequests` with a `Retry-After` header (B3.2c); `Gone` (410, first used by `GET` and `PUT /threads/{id}`, B4.3b).
+  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized` and `Forbidden` (B3.2a); `Conflict` (B3.2b); `TooManyRequests` with a `Retry-After` header (B3.2c); `Gone` (410, first used by `GET` and `PUT /threads/{id}`, B4.3b; also `PUT /threads/{id}/comments/{cid}`, B4.4).
   - Response headers such as `Set-Cookie` and `Retry-After` are declared inline with `required: true`. Guardrail drops `required` on a `$ref` to `components/headers`, which would make the generated field optional.
 
 ### 4.3 Endpoints
@@ -241,8 +244,8 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 | GET | `/assemblies/{asm}/markers?seq=&start=&end=` | Visible threads overlapping the region: `{id, start, end, comment_count, last_activity_at, preview, author}` where `preview` is the first 140 characters of the first visible comment. If more than 500 threads overlap, returns `{bins: [{start, end, count}]}` instead, with each thread counted in the bin of its start |
 | GET | `/threads/{id}` | Thread, current anchor, feature context, comments oldest first. Public; with a session, `mine` marks the caller's visible comments (a missing or invalid cookie reads as anonymous). A deleted or hidden comment is a placeholder without `body` or `author`, shown only if a visible comment follows it. Deleted authors show as "deleted user". 404 for an unknown id; 410 if the thread is hidden or deleted |
 | PUT | `/threads/{id}` | Create a thread with its opening comment: `{assembly, sequence, start, end, body, feature_context?}`. Needs a session. The client sends the thread id; the server generates the opening comment's id. 201 when created; 200 when the same origin already exists (a repeated request); 409 when the id is taken by a different origin; 410 when the thread is hidden or deleted, whatever the body (410 takes precedence). "Same origin" means the same author, assembly, canonical sequence name (an alias resolves to the FASTA name), original span, exact body (no trimming or normalisation) and feature context. Timestamps and ids are not compared |
-| PUT | `/threads/{id}/comments/{cid}` | Reply |
-| DELETE | `/comments/{cid}` | Author deletes own comment (status → `deleted`) |
+| PUT | `/threads/{id}/comments/{cid}` | Reply. Needs a session. The client sends the comment id. 201 when created; 200 when the same author, thread and exact body already exist (a repeated request); 409 when the id is taken by different content; 410 when the thread is hidden or deleted, or a repeated request matches a removed comment; 404 for an unknown thread; 400 for body rules (§4.4) |
+| DELETE | `/comments/{cid}` | Author deletes own comment (status → `deleted`). 204, and 204 again when repeated; 403 for another user's comment; 404 for an unknown id; 401 without a session |
 | PATCH | `/comments/{cid}` | Author edits own comment: `{body, expected_revision}`; 409 if the revision is stale (D28) |
 | GET | `/comments/{cid}/revisions` | Edit history of a comment (D28) |
 | GET | `/assemblies/{asm}/threads?cursor=` | Thread list for one assembly, newest activity first, paginated |
@@ -331,7 +334,8 @@ HLD: "the current anchor is the newest AnchorVersion". After a liftover [v2], a 
 
 ### 5.3 Rules that live in the schema
 
-- **Thread visibility:** a thread is shown while it has at least one visible comment. When its last visible comment is deleted or hidden, the thread's status follows.
+- **Thread visibility:** a thread is shown while it has at least one visible comment. When its last visible comment is deleted or hidden, the thread becomes `hidden` if hidden comments remain and `deleted` otherwise; the trigger then hides its anchors.
+- **Comment writes:** a reply or delete locks the author's `app_user` row, then the thread row, then the comment row. Account writes never touch comment tables, so the two lock orders cannot form a cycle. After every comment write the derived columns below are recomputed under the thread lock. `last_activity_at` moves only when a new comment is added, not on delete.
 - **Denormalised thread state:** `anchor_version.thread_visible` equals `thread.status = 'visible'` on every anchor of the thread. The trigger `thread_status_to_anchors` keeps it, and fires only when `status` changes. `status`, `comment_count`, `preview`, `preview_author_id` and `last_activity_at` are rewritten in the same transaction as each comment write, so they always agree with the comments. Display names are not copied: the author is joined at read time (D34).
 - **Account deletion (FR11):** `DELETE /me` with the current password in the body; after the password check and a re-check under the per-email lock and the user row lock, in one transaction, clear `email`, `display_name` and `password_hash`; set `status = deleted` and `deleted_at`; delete the user's sessions, password resets and invites, and the login failures for the old email. The row stays, so `comment.author_id` still points to it and the UI shows "deleted user".
   - When hosted, personal data remains in **backups** until they expire (30 days, section 7) and in **logs** until they rotate (14 days, section 8). The privacy policy has to say so.

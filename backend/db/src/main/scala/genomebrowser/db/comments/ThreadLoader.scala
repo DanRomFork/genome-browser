@@ -60,7 +60,7 @@ private[comments] object ThreadLoader {
     )
   }
 
-  private def view(row: CommentSql.CommentRow, viewer: Option[UserId]): CommentView = {
+  def view(row: CommentSql.CommentRow, viewer: Option[UserId]): CommentView = {
     val status = stored("comment status", CommentStatus.fromDb(row.status).toRight(row.status))
     val visible = status == CommentStatus.Visible
     CommentView(
