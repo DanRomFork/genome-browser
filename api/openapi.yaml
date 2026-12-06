@@ -235,6 +235,70 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /threads/{id}:
+    get:
+      operationId: getThread
+      summary: A thread with its anchor and comments
+      description: Readable without an account; with a session, `mine` marks the caller's comments.
+      tags: [comments]
+      x-jvm-package: comments
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+      responses:
+        "200":
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+    put:
+      operationId: createThread
+      summary: Create a thread with its first comment (idempotent)
+      description: >-
+        The client generates the id. Repeating the request with the same author and the same content
+        returns the thread with 200; the same id with different content is 409.
+      tags: [comments]
+      x-jvm-package: comments
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewThread"
+      responses:
+        "200":
+          description: The thread already existed with this content (a repeated request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+        "201":
+          description: Thread created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "410":
+          $ref: "#/components/responses/Gone"
 components:
   securitySchemes:
     sessionCookie:
@@ -251,6 +315,14 @@ components:
       schema:
         type: string
       example: GCF_015732765.1
+    ThreadId:
+      name: id
+      in: path
+      required: true
+      description: Thread id, a UUID chosen by the client that created the thread.
+      schema:
+        type: string
+        format: uuid
   responses:
     BadRequest:
       description: The request is malformed or breaks a validation rule.
@@ -301,7 +373,160 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+    Gone:
+      description: The thread or comment was deleted or hidden.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
+    NewThread:
+      type: object
+      additionalProperties: false
+      required: [assembly, sequence, start, end, body]
+      properties:
+        assembly:
+          type: string
+          maxLength: 64
+          description: Assembly accession.
+        sequence:
+          type: string
+          maxLength: 255
+          description: Sequence name or alias, on that assembly.
+        start:
+          type: integer
+          format: int64
+          description: 0-based, inclusive; at least 0.
+        end:
+          type: integer
+          format: int64
+          description: Exclusive; greater than start and at most the sequence length.
+        body:
+          type: string
+          maxLength: 20000
+          description: 1 to 10,000 characters, not only whitespace; no control characters other than tab and line breaks. Stored as typed.
+        feature_context:
+          $ref: "#/components/schemas/NewFeatureContext"
+    NewFeatureContext:
+      type: object
+      additionalProperties: false
+      required: [annotation_set_id, feature_id, feature_type, label]
+      description: A label for the commented feature, supplied by the client; the anchor is the coordinates.
+      properties:
+        annotation_set_id:
+          type: string
+          maxLength: 128
+          description: An annotation set id of the thread's assembly.
+        feature_id:
+          type: string
+          maxLength: 512
+          description: 1 to 255 printable ASCII characters.
+        feature_type:
+          type: string
+          maxLength: 128
+          description: 1 to 64 printable ASCII characters, e.g. mRNA.
+        label:
+          type: string
+          maxLength: 400
+          description: 1 to 200 characters; no control characters.
+    Thread:
+      type: object
+      additionalProperties: false
+      required: [id, assembly, sequence, start, end, comment_count, created_at, last_activity_at, comments]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assembly:
+          type: string
+          pattern: '^GC[AF]_[0-9]{9}\.[0-9]+$'
+        sequence:
+          type: string
+          pattern: '^[!-~]{1,255}$'
+          description: The sequence's FASTA name, even if the thread was created with an alias.
+        start:
+          type: integer
+          format: int64
+          minimum: 0
+        end:
+          type: integer
+          format: int64
+          minimum: 1
+        feature_context:
+          $ref: "#/components/schemas/FeatureContext"
+        comment_count:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Visible comments.
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+          description: When the newest comment was posted.
+        comments:
+          type: array
+          minItems: 1
+          description: Oldest first. A deleted or hidden comment appears as a placeholder only if a visible comment follows it.
+          items:
+            $ref: "#/components/schemas/Comment"
+    FeatureContext:
+      type: object
+      additionalProperties: false
+      required: [annotation_set_id, feature_id, feature_type, label]
+      properties:
+        annotation_set_id:
+          type: string
+          pattern: '^(?!sequence$)[a-z0-9][a-z0-9._-]{0,63}$'
+        feature_id:
+          type: string
+          pattern: '^[!-~]{1,255}$'
+        feature_type:
+          type: string
+          pattern: '^[!-~]{1,64}$'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+    Comment:
+      type: object
+      additionalProperties: false
+      required: [id, status, created_at, mine]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [visible, deleted, hidden]
+          description: A deleted or hidden comment is a placeholder without body or author.
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: Present only when visible.
+        author:
+          $ref: "#/components/schemas/Author"
+        created_at:
+          type: string
+          format: date-time
+        mine:
+          type: boolean
+          description: True when the signed-in caller wrote this visible comment.
+    Author:
+      type: object
+      additionalProperties: false
+      required: [display_name, deleted]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: "`deleted user` when the account was deleted (no real display name can be that)."
+        deleted:
+          type: boolean
     SignUpRequest:
       type: object
       additionalProperties: false

@@ -4,10 +4,11 @@ import cats.effect.{Async, Clock, Resource}
 import cats.syntax.all.*
 import fs2.io.net.Network
 import genomebrowser.api.auth.{Authenticator, SessionCookies}
-import genomebrowser.api.handlers.{AccountsHandlerImpl, CatalogHandlerImpl, HealthHandlerImpl}
+import genomebrowser.api.handlers.{AccountsHandlerImpl, CatalogHandlerImpl, CommentsHandlerImpl, HealthHandlerImpl}
 import genomebrowser.api.middleware.{ErrorMapping, OriginCheck, RequestIds, RequestLog}
 import genomebrowser.db.accounts.{AccountService, Argon2Params, Argon2PasswordHasher, SessionService}
 import genomebrowser.db.catalog.CatalogRepository
+import genomebrowser.db.comments.{CommentRepository, CommentService}
 import genomebrowser.db.{Database, DbConfig, HealthCheck, Migrations}
 import org.http4s.HttpApp
 import org.http4s.ember.server.EmberServerBuilder
@@ -36,7 +37,8 @@ object ApiServer {
           ApiRoutes.Handlers(
             health = new HealthHandlerImpl[F](HealthCheck.database(xa), healthLog),
             catalog = new CatalogHandlerImpl[F](CatalogRepository.database(xa)),
-            accounts = new AccountsHandlerImpl[F](accounts, sessions, new SessionCookies(auth.cookieSecure))
+            accounts = new AccountsHandlerImpl[F](accounts, sessions, new SessionCookies(auth.cookieSecure)),
+            comments = new CommentsHandlerImpl[F](CommentService.database(xa, now), CommentRepository.database(xa))
           ),
           new Authenticator[F](sessions),
           auth

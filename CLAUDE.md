@@ -23,6 +23,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 - Every operation needs an `x-jvm-package` extension. Guardrail uses it to name the generated handler and resource.
 - `npm run lint:api` (redocly, ruleset `api/redocly.yaml`) must pass after any spec change. It rejects unused components, so add a shared component together with its first operation (system design §4.2).
 - HTTP tests of documented operations go through `genomebrowser.api.contract.ContractValidator` (api tests), which checks every request and response against `openapi.yaml`. It ignores only two validator rules: `validation.request.security.missing` (401 tests send no cookie on purpose; the handler tests cover auth) and `validation.request.parameter.query.unexpected` (the library default, kept). Only deliberately undocumented responses (unknown route, unexpected 500) use the plain app. Schemas are closed (`additionalProperties: false`) and carry the same patterns as the domain and the database. Closed request schemas are enforced only by ContractValidator in tests: the server's generated decoders ignore unknown request properties (pinned by a test), and handlers validate request values through the domain.
+- Optional response fields are omitted, never `null`. The comments resource does this with a drop-null printer (a `defaultPrinter` override in `ApiRoutes`); a new resource with optional response fields must do the same.
 
 ## Conventions
 

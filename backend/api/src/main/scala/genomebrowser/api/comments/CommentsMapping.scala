@@ -1,0 +1,46 @@
+package genomebrowser.api.comments
+
+import genomebrowser.api.generated.definitions as gen
+import genomebrowser.domain.comments.*
+
+import java.time.{Instant, OffsetDateTime, ZoneOffset}
+
+object CommentsMapping {
+  def thread(t: ThreadDetail): gen.Thread =
+    gen.Thread(
+      id = t.id.value,
+      assembly = t.assembly.value,
+      sequence = t.sequence.value,
+      start = t.span.start,
+      end = t.span.end,
+      featureContext = t.featureContext.map(featureContext),
+      commentCount = t.commentCount,
+      createdAt = time(t.createdAt),
+      lastActivityAt = time(t.lastActivityAt),
+      comments = t.comments.map(comment).toVector
+    )
+
+  def comment(c: CommentView): gen.Comment =
+    gen.Comment(
+      id = c.id.value,
+      status = c.status match {
+        case CommentStatus.Visible => gen.Comment.Status.Visible
+        case CommentStatus.Hidden  => gen.Comment.Status.Hidden
+        case CommentStatus.Deleted => gen.Comment.Status.Deleted
+      },
+      body = c.body.map(_.value),
+      author = c.author.map(author),
+      createdAt = time(c.createdAt),
+      mine = c.mine
+    )
+
+  def author(a: Author): gen.Author = a match {
+    case Author.Named(name) => gen.Author(name.value, deleted = false)
+    case Author.DeletedUser => gen.Author(Author.DeletedUserLabel, deleted = true)
+  }
+
+  private def featureContext(f: FeatureContext): gen.FeatureContext =
+    gen.FeatureContext(f.annotationSet.value, f.featureId, f.featureType, f.label)
+
+  private def time(i: Instant): OffsetDateTime = OffsetDateTime.ofInstant(i, ZoneOffset.UTC)
+}

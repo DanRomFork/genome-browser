@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.11 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.12 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.12:**
+- `GET` and `PUT /threads/{id}` as built in B4.3b (§4.2, §4.3): reads are public, a create needs a session, and the 200/201/409/410 rules with the definition of "same" (D35). Optional response fields in comments responses are omitted, never `null` (§4.2, D35).
 
 **Changes in v0.11:**
 - Comment tables as built in B4.2 (§5, §5.1, §5.3): feature context in four columns instead of `jsonb`, stored `preview` and `preview_author_id`, `anchor_version.thread_visible` kept by a trigger, and comment `seq`, `hidden_at` and `deleted_at`. Decision D34.
@@ -209,13 +212,15 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 
 - **Sequence names.** `seq` is the sequence name as it appears in the FASTA file (for NCBI assemblies, the RefSeq accession such as `NC_…`). The server also accepts any alias from the catalog. The comments adapter reports the catalog names as its refNames, so JBrowse passes the same names back.
 - **Errors.** Every error body is the `ApiError` schema: `{"error": {"code": ErrorCode, "message": "…"}}`. `ErrorCode` and status: `invalid_request` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404, `conflict` 409, `gone` 410 (thread deleted), `rate_limited` 429 (with `Retry-After`), `internal` 500, `unavailable` 503.
-- **Idempotent creates.** The client generates the UUID and sends `PUT`. If a row with that ID exists with the same author and body, the server returns 200 with the existing row; if it differs, 409.
+- **Idempotent creates.** The client generates the UUID and sends `PUT`. If a row with that ID exists with the same origin (D35), the server returns 200 with the existing row; if it differs, 409.
+- **Omitted, not null.** Optional response fields are left out when absent (`feature_context`, a placeholder's `body` and `author`, `next_cursor`), never sent as `null`. Only the comments resource does this: `ApiRoutes` overrides `defaultPrinter` with `dropNullValues`, because guardrail prints `None` as `null`, the response schemas are closed, and `nullable` breaks generation and lint (D35). A resource with optional response fields added later does the same.
+- **Malformed path ids.** A path id that is not a UUID (or a query value of the wrong type) gets the unknown-route 404, which is not documented, because guardrail does not match the route.
 - **Timestamps.** ISO 8601 in UTC.
 - **Request IDs.** Every response carries an `X-Request-ID` header, set by middleware (B0.6) rather than declared per operation in the spec, and the request log line for each request includes it. Logs only; no metrics stack.
 - **Shared OpenAPI components.** A component (schema, parameter, response, security scheme) is added together with the first operation that uses it, because the lint rejects unused components. Every operation states `security` explicitly (`[]` for public ones such as `/health`). Fixed shapes for later:
   - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`. Guardrail runs it with `authImplementation = Simple` (D33).
   - `parameters`: `AssemblyId` (path `asm`, the assembly accession, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
-  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized` and `Forbidden` (B3.2a); `Conflict` (B3.2b); `TooManyRequests` with a `Retry-After` header (B3.2c); `Gone` (B4.3, its first operation).
+  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized` and `Forbidden` (B3.2a); `Conflict` (B3.2b); `TooManyRequests` with a `Retry-After` header (B3.2c); `Gone` (410, first used by `GET` and `PUT /threads/{id}`, B4.3b).
   - Response headers such as `Set-Cookie` and `Retry-After` are declared inline with `required: true`. Guardrail drops `required` on a `$ref` to `components/headers`, which would make the generated field optional.
 
 ### 4.3 Endpoints
@@ -234,8 +239,8 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/assemblies/{asm}/markers?seq=&start=&end=` | Visible threads overlapping the region: `{id, start, end, comment_count, last_activity_at, preview, author}` where `preview` is the first 140 characters of the first visible comment. If more than 500 threads overlap, returns `{bins: [{start, end, count}]}` instead, with each thread counted in the bin of its start |
-| GET | `/threads/{id}` | Thread, current anchor, feature label, comments in order (deleted ones as placeholders, deleted authors as "deleted user"). 410 if the thread is deleted |
-| PUT | `/threads/{id}` | Create a thread: `{assembly, sequence, start, end, body, feature_context?}` |
+| GET | `/threads/{id}` | Thread, current anchor, feature context, comments oldest first. Public; with a session, `mine` marks the caller's visible comments (a missing or invalid cookie reads as anonymous). A deleted or hidden comment is a placeholder without `body` or `author`, shown only if a visible comment follows it. Deleted authors show as "deleted user". 404 for an unknown id; 410 if the thread is hidden or deleted |
+| PUT | `/threads/{id}` | Create a thread with its opening comment: `{assembly, sequence, start, end, body, feature_context?}`. Needs a session. The client sends the thread id; the server generates the opening comment's id. 201 when created; 200 when the same origin already exists (a repeated request); 409 when the id is taken by a different origin; 410 when the thread is hidden or deleted, whatever the body (410 takes precedence). "Same origin" means the same author, assembly, canonical sequence name (an alias resolves to the FASTA name), original span, exact body (no trimming or normalisation) and feature context. Timestamps and ids are not compared |
 | PUT | `/threads/{id}/comments/{cid}` | Reply |
 | DELETE | `/comments/{cid}` | Author deletes own comment (status → `deleted`) |
 | PATCH | `/comments/{cid}` | Author edits own comment: `{body, expected_revision}`; 409 if the revision is stale (D28) |
@@ -554,6 +559,7 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 | D32 | The CLI runs Flyway itself, and registration is idempotent. Failed registration is retried by re-running the same import command | The API runs migrations on start; registration as a separate manual step | Imports work with the API stopped, and a crash between writing files and registering loses nothing |
 | D33 | Session auth: an opaque random token in an `HttpOnly` cookie, with only its SHA-256 stored in PostgreSQL (D15). Cookie auth uses guardrail's `authImplementation = Simple`, with one `Authenticator` adapter for all resources. Writes are also checked against an `Origin` allowlist before routing (§4.1) | Guardrail `Native` (auth context on every operation, public ones included); guardrail `Custom` (cannot type optional auth apart from required); `customExtraction` (synchronous, so it cannot query the database); an http4s auth library (TSec is unmaintained) | `Simple` types optional and required auth separately and lets the handler query the database. `Native` would put auth on public routes too. The Origin check covers login CSRF, which `SameSite` does not |
 | D34 | Denormalised visibility and preview. `anchor_version.thread_visible` is kept by the trigger `thread_status_to_anchors`; `thread.preview` and `preview_author_id` are rewritten with the counters in the same transaction as each comment write. Display names stay joined at read time | Join `thread.status` in the region and bin queries (the planner chose a parallel seq scan of `thread` with a hash join) | Measured on 200k threads: a 2 Mb region with 1,000 threads takes 210 ms with the join and 6 ms without it; the whole chromosome with 100k visible threads takes ≈ 75 ms. Cost: the trigger, and B5.3 must recompute stored previews when Markdown stripping lands (no real data exists by then, so a re-seed is enough). Chosen by the maintainer |
+| D35 | Optional response fields are omitted when absent, never `null`. The comments resource prints with `dropNullValues` (a `defaultPrinter` override in `ApiRoutes`), scoped to that resource | `nullable: true` on the optional fields (with `allOf` `$ref`, guardrail generates duplicate nested classes and redocly fails with `nullable-type-sibling`); `null` values | Guardrail prints `None` as `null`, and the closed, non-nullable schemas reject it. Omitting the key keeps the schemas closed and the generated classes single. Scoped to comments because the JBrowse config passes free-form JSON where nulls may matter |
 
 ---
 

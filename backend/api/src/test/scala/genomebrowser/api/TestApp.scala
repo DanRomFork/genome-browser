@@ -3,7 +3,7 @@ package genomebrowser.api
 import cats.effect.{IO, Ref}
 import doobie.Transactor
 import genomebrowser.api.auth.{Authenticator, SessionCookies}
-import genomebrowser.api.handlers.{AccountsHandlerImpl, CatalogHandlerImpl, HealthHandlerImpl}
+import genomebrowser.api.handlers.{AccountsHandlerImpl, CatalogHandlerImpl, CommentsHandlerImpl, HealthHandlerImpl}
 import genomebrowser.db.HealthCheck
 import genomebrowser.db.accounts.{
   AccountService,
@@ -18,7 +18,9 @@ import genomebrowser.db.accounts.{
   SignUpResult
 }
 import genomebrowser.db.catalog.CatalogRepository
+import genomebrowser.db.comments.{CommentRepository, CommentService, CreateThreadResult, ThreadLookup}
 import genomebrowser.domain.accounts.*
+import genomebrowser.domain.comments.{NewThread, ThreadId}
 import org.http4s.HttpApp
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.noop.NoOpFactory
@@ -48,18 +50,30 @@ object TestApp {
       IO.pure(DeleteAccountResult.WrongPassword)
   }
 
+  /** Comments services for suites that do not exercise comments: no threads, nobody can write. */
+  val noCommentService: CommentService[IO] = new CommentService[IO] {
+    override def createThread(author: UserId, request: NewThread): IO[CreateThreadResult] =
+      IO.pure(CreateThreadResult.NotSignedIn)
+  }
+  val noCommentRepository: CommentRepository[IO] = new CommentRepository[IO] {
+    override def thread(id: ThreadId, viewer: Option[UserId]): IO[ThreadLookup] = IO.pure(ThreadLookup.NotFound)
+  }
+
   def httpApp(
       health: HealthHandlerImpl[IO],
       catalog: CatalogRepository[IO],
       accounts: AccountService[IO] = noAccounts,
       sessions: SessionService[IO] = noSessions,
-      auth: AuthConfig = DefaultAuth
+      auth: AuthConfig = DefaultAuth,
+      commentService: CommentService[IO] = noCommentService,
+      commentRepository: CommentRepository[IO] = noCommentRepository
   ): HttpApp[IO] =
     ApiServer.httpApp[IO](
       ApiRoutes.Handlers(
         health,
         new CatalogHandlerImpl[IO](catalog),
-        new AccountsHandlerImpl[IO](accounts, sessions, new SessionCookies(auth.cookieSecure))
+        new AccountsHandlerImpl[IO](accounts, sessions, new SessionCookies(auth.cookieSecure)),
+        new CommentsHandlerImpl[IO](commentService, commentRepository)
       ),
       new Authenticator[IO](sessions),
       auth
@@ -104,4 +118,20 @@ object TestApp {
       AdminAccounts.database[IO](xa, clock.get),
       clock
     )
+
+  /** The accounts stack plus comments over the same database and the same controllable clock. */
+  def withComments(xa: Transactor[IO], start: Instant, auth: AuthConfig = DefaultAuth): IO[Accounts] =
+    withAccounts(xa, start, auth).map { a =>
+      a.copy(app =
+        httpApp(
+          health(HealthCheck.database(xa)),
+          CatalogRepository.database(xa),
+          a.accounts,
+          a.sessions,
+          auth,
+          CommentService.database[IO](xa, a.clock.get),
+          CommentRepository.database[IO](xa)
+        )
+      )
+    }
 }
