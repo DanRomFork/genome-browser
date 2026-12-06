@@ -85,7 +85,8 @@ class AdminAccountsSuite extends DatabaseSuite with IOChecker {
         r <- e.admin.createResetLink(email("ann@example.org")).map(issued)
         rows <- resets(xa)
         raw <-
-          sql"SELECT count(*) FROM password_reset WHERE convert_from(token_hash, 'LATIN1') LIKE ${"%" + r.token.value + "%"}"
+          // bytea substring search: a text conversion fails on a hash containing a 0x00 byte (about 12% of hashes)
+          sql"SELECT count(*) FROM password_reset WHERE position(${r.token.value.getBytes("UTF-8")}::bytea in token_hash) > 0"
             .query[Long]
             .unique
             .transact(xa)
