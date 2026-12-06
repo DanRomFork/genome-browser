@@ -56,6 +56,11 @@ final class AccountsHandlerImpl[F[_]: Monad](
         respond.Unauthorized(
           ApiErrors.body(ErrorCode.members.Unauthenticated, "Email or password is incorrect")
         )
+      case LoginResult.RateLimited(retryAfter) =>
+        respond.TooManyRequests(
+          ApiErrors.body(ErrorCode.members.RateLimited, "Too many failed sign-in attempts; try again later"),
+          retryAfter.toString
+        )
     }
 
   override def logOut(respond: LogOutResponse.type)(

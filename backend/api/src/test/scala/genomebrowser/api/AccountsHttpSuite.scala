@@ -217,6 +217,137 @@ class AccountsHttpSuite extends DatabaseSuite {
       )
   }
 
+  // ---- login rate limit
+
+  private val RetryAfter = ci"Retry-After"
+  private val Unauthenticated401 =
+    """{"error":{"code":"unauthenticated","message":"Email or password is incorrect"}}"""
+  private val RateLimited429 =
+    """{"error":{"code":"rate_limited","message":"Too many failed sign-in attempts; try again later"}}"""
+
+  dbTest("sixth login attempt is 429: ApiError body, integer Retry-After, no cookie; 401 bodies stay unchanged") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- newUser(a)
+        fails <- List.fill(5)(()).traverse(_ => login(app, "ann@example.org", "wrong password here"))
+        blocked <- login(app, "ann@example.org", "wrong password here")
+        blockedGood <- login(app, "ann@example.org", Pw)
+        n <- sessions(xa)
+      } yield {
+        fails.foreach { r =>
+          assertEquals(r.status, Status.Unauthorized)
+          assertEquals(parse(r.text), parse(Unauthenticated401))
+          assertEquals(r.headers.get(RetryAfter), None)
+        }
+        List(blocked, blockedGood).foreach { r =>
+          assertEquals(r.status, Status.TooManyRequests)
+          assertEquals(parse(r.text), parse(RateLimited429))
+          assertEquals(r.code, "rate_limited")
+          assert(r.json.as[ApiError].isRight)
+          assertEquals(r.headers.get(RetryAfter).map(_.head.value), Some("900"))
+          assertEquals(r.cookie, None)
+          assert(r.response.contentType.exists(_.mediaType == MediaType.application.json))
+          assert(r.response.headers.get(RequestIds.HeaderName).isDefined)
+        }
+        assertEquals(n, 1L, "only the sign-up session; the blocked correct password got none")
+      }
+    }
+  }
+
+  dbTest("Retry-After counts down with the clock and the key is released after the window") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- newUser(a)
+        _ <- List.fill(5)(()).traverse(_ => login(app, "ann@example.org", "wrong password here"))
+        _ <- a.clock.update(_.plusSeconds(100).plusMillis(500))
+        mid <- login(app, "ann@example.org", Pw)
+        _ <- a.clock.set(t0.plus(Duration.ofMinutes(15)))
+        freed <- login(app, "ann@example.org", Pw)
+      } yield {
+        assertEquals(mid.status, Status.TooManyRequests)
+        assertEquals(mid.headers.get(RetryAfter).map(_.head.value), Some("800")) // 799.5 s rounded up
+        assertEquals(freed.status, Status.Ok)
+      }
+    }
+  }
+
+  dbTest("known and unknown emails get identical 429s (status, body, Retry-After)") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- newUser(a)
+        known <- List.fill(5)(()).traverse(_ => login(app, "ann@example.org", "wrong password here")) *>
+          login(app, "ann@example.org", "wrong password here")
+        unknown <- List.fill(5)(()).traverse(_ => login(app, "nobody@example.org", "wrong password here")) *>
+          login(app, "nobody@example.org", "wrong password here")
+        padded <- login(app, "  NOBODY@example.org ", Pw)
+      } yield List(unknown, padded).foreach { r =>
+        assertEquals(r.status, known.status)
+        assertEquals(r.text, known.text)
+        assertEquals(r.headers.get(RetryAfter).map(_.head.value), known.headers.get(RetryAfter).map(_.head.value))
+        assertEquals(r.status, Status.TooManyRequests)
+      }
+    }
+  }
+
+  dbTest("a throttled email does not affect other emails, and a bad Origin never touches the throttle") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- newUser(a)
+        _ <- newUser(a, "bob@example.org", "Bob")
+        _ <- List.fill(7)(()).traverse(_ => login(app, "ann@example.org", "wrong password here", origin = None))
+        rowsAfterBadOrigin <- sql"SELECT count(*) FROM login_failure".query[Long].unique.transact(xa)
+        _ <- List.fill(5)(()).traverse(_ => login(app, "ann@example.org", "wrong password here"))
+        bob <- login(app, "bob@example.org", Pw)
+        ann <- login(app, "ann@example.org", Pw)
+      } yield {
+        assertEquals(rowsAfterBadOrigin, 0L)
+        assertEquals(bob.status, Status.Ok)
+        assertEquals(ann.status, Status.TooManyRequests)
+      }
+    }
+  }
+
+  dbTest("a successful login resets the HTTP-visible counter") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- newUser(a)
+        _ <- List.fill(4)(()).traverse(_ => login(app, "ann@example.org", "wrong password here"))
+        ok <- login(app, "ann@example.org", Pw)
+        more <- List.fill(4)(()).traverse(_ => login(app, "ann@example.org", "wrong password here"))
+        ok2 <- login(app, "ann@example.org", Pw)
+      } yield {
+        assertEquals(ok.status, Status.Ok)
+        assertEquals(more.map(_.status).distinct, List(Status.Unauthorized))
+        assertEquals(ok2.status, Status.Ok)
+      }
+    }
+  }
+
+  dbTest("emails with NUL, control or non-ASCII characters are the normal 401, never a 500, and write no rows") { xa =>
+    // Outside the documented pattern on purpose, so these go to the plain app.
+    def ch(code: Int): String = Character.toString(code)
+    val emails = List(
+      "a" + ch(0) + "b@example.org",
+      ch(0),
+      "a" + ch(1) + "b@example.org",
+      "jos" + ch(0xe9) + "@example.org",
+      ch(0x4f60) + "@x.org"
+    )
+    TestApp.withAccounts(xa, t0).flatMap { a =>
+      for {
+        _ <- newUser(a)
+        rs <- emails.flatMap(List.fill(7)(_)).traverse(e => login(a.app, e, Pw))
+        n <- sql"SELECT count(*) FROM login_failure".query[Long].unique.transact(xa)
+      } yield {
+        rs.foreach { r =>
+          assertEquals(r.status, Status.Unauthorized, r.text)
+          assertEquals(parse(r.text), parse(Unauthenticated401))
+        }
+        assertEquals(n, 0L)
+      }
+    }
+  }
+
   // ---- /me
 
   dbTest("GET /me: 401 without a cookie, with a malformed or unknown cookie, and after expiry") { xa =>

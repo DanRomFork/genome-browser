@@ -403,14 +403,14 @@ class AccountFlowSuite extends DatabaseSuite {
     env(xa).flatMap { e =>
       for {
         _ <- signUp(xa, e.clock, e.accounts)
-        rs <- List.fill(8)(()).parTraverse(_ => e.accounts.logIn("ann@example.org", Pw).map(loggedIn))
+        rs <- List.fill(5)(()).parTraverse(_ => e.accounts.logIn("ann@example.org", Pw).map(loggedIn))
         tokens = rs.map(_._2.value)
         auth <- rs.traverse(r => e.sessions.authenticate(r._2))
         rows <- count("SELECT count(*) FROM session").transact(xa)
       } yield {
-        assertEquals(tokens.distinct.size, 8)
+        assertEquals(tokens.distinct.size, 5)
         assert(auth.forall(_.isDefined))
-        assertEquals(rows, 9L) // sign-up session plus eight logins
+        assertEquals(rows, 6L) // sign-up session plus five logins (the throttle allows five attempts per window)
       }
     }
   }

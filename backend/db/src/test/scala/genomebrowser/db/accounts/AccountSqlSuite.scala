@@ -27,4 +27,9 @@ class AccountSqlSuite extends DatabaseSuite with IOChecker {
   test("touchSession")(check(touchSession(bytes, t, t)))
   test("deleteSession")(check(deleteSession(bytes)))
   test("deleteExpiredSessions")(check(deleteExpiredSessions(t)))
+  test("lockLoginKey")(check(lockLoginKey("a@example.org")))
+  test("pruneLoginFailures")(check(pruneLoginFailures(t)))
+  test("loginFailuresSince")(check(loginFailuresSince("a@example.org", t)))
+  test("insertLoginFailure")(check(insertLoginFailure("a@example.org", t)))
+  test("clearLoginFailures")(check(clearLoginFailures("a@example.org")))
 }

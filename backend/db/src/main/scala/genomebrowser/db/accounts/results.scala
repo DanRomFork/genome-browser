@@ -16,6 +16,7 @@ sealed trait LoginResult
 object LoginResult {
   final case class LoggedIn(user: User, session: SecretToken) extends LoginResult
   case object InvalidCredentials extends LoginResult
+  final case class RateLimited(retryAfterSeconds: Long) extends LoginResult
 }
 
 final case class IssuedToken(token: SecretToken, expiresAt: Instant)

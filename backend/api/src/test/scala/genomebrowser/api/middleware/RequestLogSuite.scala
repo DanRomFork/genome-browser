@@ -42,11 +42,11 @@ class RequestLogSuite extends CatsEffectSuite {
   }
 
   test("query string (token) is not logged") {
-    run("/x?token=abc").map { case (_, logged) =>
+    run("/x?token=zz-secret-QQ").map { case (_, logged) =>
       assertEquals(logged.size, 1)
       val msg = logged.head.message
       assert(!msg.contains("token"), msg)
-      assert(!msg.contains("abc"), msg)
+      assert(!msg.contains("zz-secret-QQ"), msg)
       assert(msg.contains(" /x "), msg)
     }
   }

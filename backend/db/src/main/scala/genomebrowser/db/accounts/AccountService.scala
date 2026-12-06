@@ -25,7 +25,6 @@ object AccountService {
   private def isEmailUniqueViolation(e: PSQLException): Boolean =
     e.getSQLState == UniqueViolation &&
       Option(e.getServerErrorMessage).flatMap(m => Option(m.getConstraint)).contains(EmailUniqueConstraint)
-  private val MaxEmailKeyLength = 320
 
   /** Effectful because it makes the dummy hash that unknown emails are verified against. */
   def database[F[_]: Async](xa: Transactor[F], hasher: PasswordHasher[F], now: F[Instant]): F[AccountService[F]] =
@@ -48,27 +47,49 @@ object AccountService {
         Password.attempt(password) match {
           case None          => (LoginResult.InvalidCredentials: LoginResult).pure[F]
           case Some(attempt) =>
+            // An address that can't be stored can't belong to an account, so it is never throttled or looked up.
             val key = EmailAddress.key(email)
-            val lookup =
-              if (key.isEmpty || key.length > MaxEmailKeyLength) none[AccountSql.LoginRow].pure[F]
-              else AccountSql.activeUserByEmail(key).option.transact(xa)
-            lookup.flatMap {
-              case None =>
-                hasher.verify(attempt, dummy).as(LoginResult.InvalidCredentials)
-              case Some(row) =>
-                val stored = row.passwordHash.flatMap(PasswordHash.from)
-                stored
-                  .liftTo[F](new IllegalStateException(s"Stored user ${row.id} has an invalid password hash"))
-                  .flatMap { hash =>
-                    hasher.verify(attempt, hash).flatMap {
-                      case false => (LoginResult.InvalidCredentials: LoginResult).pure[F]
-                      case true  => startSession(row, attempt, hash)
+            if (EmailAddress.from(email).isLeft)
+              hasher.verify(attempt, dummy).as(LoginResult.InvalidCredentials)
+            else
+              now.flatMap(at => recordAttempt(key, at).transact(xa)).flatMap {
+                case Left(retryAfter) => (LoginResult.RateLimited(retryAfter): LoginResult).pure[F]
+                case Right(None)      => hasher.verify(attempt, dummy).as(LoginResult.InvalidCredentials)
+                case Right(Some(row)) =>
+                  val stored = row.passwordHash.flatMap(PasswordHash.from)
+                  stored
+                    .liftTo[F](new IllegalStateException(s"Stored user ${row.id} has an invalid password hash"))
+                    .flatMap { hash =>
+                      hasher.verify(attempt, hash).flatMap {
+                        case false => (LoginResult.InvalidCredentials: LoginResult).pure[F]
+                        case true  => startSession(key, row, attempt, hash)
+                      }
                     }
-                  }
-            }
+              }
         }
 
-      private def startSession(row: AccountSql.LoginRow, attempt: Password, hash: PasswordHash): F[LoginResult] =
+      /** Records the attempt as a failure before the password is checked, so that parallel attempts are counted
+        * strictly without holding a connection while hashing; a success clears it. Left: blocked, nothing recorded.
+        */
+      private def recordAttempt(key: String, at: Instant): ConnectionIO[Either[Long, Option[AccountSql.LoginRow]]] =
+        for {
+          _ <- AccountSql.lockLoginKey(key).unique
+          _ <- AccountSql.pruneLoginFailures(at.minus(AccountPolicy.LoginWindow)).run
+          failures <- AccountSql.loginFailuresSince(key, at.minus(AccountPolicy.LoginWindow)).to[List]
+          result <- LoginThrottle.decide(failures, at) match {
+            case Some(retryAfter) => (Left(retryAfter): Either[Long, Option[AccountSql.LoginRow]]).pure[ConnectionIO]
+            case None             =>
+              AccountSql.insertLoginFailure(key, at).run *>
+                AccountSql.activeUserByEmail(key).option.map(Right(_))
+          }
+        } yield result
+
+      private def startSession(
+          key: String,
+          row: AccountSql.LoginRow,
+          attempt: Password,
+          hash: PasswordHash
+      ): F[LoginResult] =
         for {
           rehashed <-
             if (hasher.needsRehash(hash))
@@ -77,7 +98,9 @@ object AccountService {
           session <- SecretTokens.generate[F]
           at <- now
           inserted <- (
-            rehashed.traverse_(h => AccountSql.rehashPassword(row.id, hash.value, h.value).run) *>
+            AccountSql.lockLoginKey(key).unique *>
+              AccountSql.clearLoginFailures(key).run *>
+              rehashed.traverse_(h => AccountSql.rehashPassword(row.id, hash.value, h.value).run) *>
               AccountSql.deleteExpiredSessions(at).run *>
               AccountSql
                 .insertSession(session.hash.unsafeArray, row.id, at, at.plus(AccountPolicy.SessionIdleTimeout))

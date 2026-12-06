@@ -77,4 +77,24 @@ private[db] object AccountSql {
 
   def deleteExpiredSessions(now: Instant): Update0 =
     sql"DELETE FROM session WHERE expires_at <= $now".update
+
+  // login failures
+  // Serialises attempts per key for the rest of the transaction; one row so doobie can check it.
+  def lockLoginKey(key: String): Query0[Boolean] =
+    sql"SELECT true FROM pg_advisory_xact_lock(hashtextextended($key, 0))".query[Boolean]
+
+  // SKIP LOCKED: never waits on a row another transaction holds, so the global prune cannot deadlock.
+  def pruneLoginFailures(before: Instant): Update0 =
+    sql"""DELETE FROM login_failure WHERE ctid IN (
+            SELECT ctid FROM login_failure WHERE attempted_at <= $before FOR UPDATE SKIP LOCKED)""".update
+
+  def loginFailuresSince(key: String, after: Instant): Query0[Instant] =
+    sql"SELECT attempted_at FROM login_failure WHERE email_key = $key AND attempted_at > $after ORDER BY attempted_at"
+      .query[Instant]
+
+  def insertLoginFailure(key: String, now: Instant): Update0 =
+    sql"INSERT INTO login_failure (email_key, attempted_at) VALUES ($key, $now)".update
+
+  def clearLoginFailures(key: String): Update0 =
+    sql"DELETE FROM login_failure WHERE email_key = $key".update
 }
