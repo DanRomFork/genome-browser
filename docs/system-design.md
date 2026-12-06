@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.10 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.11 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.11:**
+- Comment tables as built in B4.2 (§5, §5.1, §5.3): feature context in four columns instead of `jsonb`, stored `preview` and `preview_author_id`, `anchor_version.thread_visible` kept by a trigger, and comment `seq`, `hidden_at` and `deleted_at`. Decision D34.
 
 **Changes in v0.10:**
 - Admin account commands as built in B3.3 (§6.6): `invite create`, `reset-link create`, `user list`, and their exit codes. Links are built from `SITE_URL` (§8).
@@ -280,17 +283,22 @@ password_reset (id, token_hash, user_id, expires_at, used_at)
 session  (id_hash, user_id, created_at, last_used_at, expires_at)
 login_failure (id, email_key, attempted_at)     -- rate limit; rows pruned after 15 min
 
-thread (id uuid, created_by, created_at, last_activity_at, comment_count,
-        status (visible|hidden|deleted), feature_context jsonb null)
+thread (id uuid, created_by, created_at, last_activity_at,
+        status (visible|hidden|deleted), comment_count, preview null, preview_author_id null,
+        feature_set_id null, feature_id null, feature_type null, feature_label null)
 anchor_version (id, thread_id, assembly_id, sequence_id, span int8range,
-                method (original|liftover), created_at, is_current bool)
-comment (id uuid, thread_id, author_id, body, status (visible|hidden|deleted),
-         created_at, deleted_at)
+                method (original|liftover), created_at, is_current bool, thread_visible bool)
+comment (id uuid, seq bigint identity, thread_id, author_id, body,
+         status (visible|hidden|deleted), created_at, hidden_at null, deleted_at null)
 
 outbox (id bigserial, event_type, payload jsonb, created_at, processed_at)   -- [v2]
 ```
 
-`comment_count` and `last_activity_at` are updated in the same transaction as each comment write, so the marker query needs no aggregation. `annotation_set.is_default` marks the set shown by default (D22); a partial unique index allows at most one per assembly.
+The derived thread columns (`status`, `comment_count`, `preview`, `preview_author_id`, `last_activity_at`) are rewritten in the same transaction as each comment write (§5.3), so the marker query needs no aggregation. `comment.seq` orders a thread's comments and is never exposed.
+
+Feature context is four columns, all or none, not `jsonb`: `feature_set_id` references `annotation_set`, and the CHECKs match the domain. Columns let threads be looked up by annotation set and feature without parsing JSON (index `thread_feature`). `anchor_thread_id` serves the status trigger, which the partial unique indexes can't.
+
+`annotation_set.is_default` marks the set shown by default (D22); a partial unique index allows at most one per assembly.
 
 Account rules in the schema (`V2__accounts.sql`): emails are lowercase printable ASCII `text` with a CHECK, not `citext`. Secrets (session ids, invite and reset tokens) are stored only as SHA-256 digests. An active user has every personal field and a deleted user has none. A trigger rejects any change to a deleted row. `role`, `lab`, `invite.created_by` and `banned` wait for v2.
 
@@ -300,15 +308,15 @@ Account rules in the schema (`V2__accounts.sql`): emails are lowercase printable
 
 ```sql
 CREATE INDEX anchor_region ON anchor_version
-  USING gist (sequence_id, span) WHERE is_current;   -- needs btree_gist
+  USING gist (sequence_id, span) WHERE is_current AND thread_visible;   -- needs btree_gist
 
 SELECT t.id, lower(a.span), upper(a.span), t.comment_count, …
 FROM anchor_version a JOIN thread t ON t.id = a.thread_id
-WHERE a.is_current AND a.sequence_id = $1
+WHERE a.is_current AND a.thread_visible AND a.sequence_id = $1
   AND a.span && int8range($2, $3)          -- overlap, half-open on both sides
-  AND t.status = 'visible';
 ```
 
+- `thread_visible` replaces `t.status = 'visible'`: the filter reads a column on the anchor, so the index can cover it without a join (D34).
 - PostgreSQL integer ranges are stored as `[start, end)`, which matches our coordinates exactly.
 - `int8range` instead of `int4range`: it costs almost nothing and removes any limit on chromosome length.
 
@@ -319,9 +327,10 @@ HLD: "the current anchor is the newest AnchorVersion". After a liftover [v2], a 
 ### 5.3 Rules that live in the schema
 
 - **Thread visibility:** a thread is shown while it has at least one visible comment. When its last visible comment is deleted or hidden, the thread's status follows.
+- **Denormalised thread state:** `anchor_version.thread_visible` equals `thread.status = 'visible'` on every anchor of the thread. The trigger `thread_status_to_anchors` keeps it, and fires only when `status` changes. `status`, `comment_count`, `preview`, `preview_author_id` and `last_activity_at` are rewritten in the same transaction as each comment write, so they always agree with the comments. Display names are not copied: the author is joined at read time (D34).
 - **Account deletion (FR11):** `DELETE /me` with the current password in the body; after the password check and a re-check under the per-email lock and the user row lock, in one transaction, clear `email`, `display_name` and `password_hash`; set `status = deleted` and `deleted_at`; delete the user's sessions, password resets and invites, and the login failures for the old email. The row stays, so `comment.author_id` still points to it and the UI shows "deleted user".
   - When hosted, personal data remains in **backups** until they expire (30 days, section 7) and in **logs** until they rotate (14 days, section 8). The privacy policy has to say so.
-- **Feature context is a label supplied by the client** [P]: `{annotation_set_id, feature_id, feature_type, label}`. Annotation lives in files, not the database (HLD D5), so the server can't check it. A wrong label can't move a comment, because the anchor is the coordinates. [v2]: the server recomputes labels once features are queryable server-side.
+- **Feature context is a label supplied by the client** [P]: `annotation_set_id`, `feature_id`, `feature_type` and `label`, stored as four columns (§5). Annotation lives in files, not the database (HLD D5), so the server can't check it. A wrong label can't move a comment, because the anchor is the coordinates. [v2]: the server recomputes labels once features are queryable server-side.
 - **Catalog ids:** the `id` columns are database identities and never leave the server. The public ids are the accession and `annotation_set.slug`: a slug is unique per assembly, is the set's public id, its data directory name and `feature_context.annotation_set_id`, and is never `sequence`.
 - **Catalog immutability:** an annotation set is written once; nothing updates or deletes it. `sequence.ordinal` keeps FASTA order. Alias uniqueness across an assembly is enforced by the domain, not the schema.
 - **Outbox** [v2]: any write that must trigger something else (a mention, a notification) inserts an outbox row in the same transaction. A worker processes rows and marks them done; consumers must be idempotent, since a row can be delivered twice after a crash.
@@ -544,6 +553,7 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 | D31 | Import layout: one `sequence/` directory per assembly shared by its annotation sets, plus one directory per set. The public set id is a slug from source and release; internal ids are never exposed | One directory per set with its own FASTA (v0.6 §6.3); bigint ids in URLs | A second release doesn't copy the genome. Deterministic folder names make a retry target the same directory. Private ids can change without breaking URLs |
 | D32 | The CLI runs Flyway itself, and registration is idempotent. Failed registration is retried by re-running the same import command | The API runs migrations on start; registration as a separate manual step | Imports work with the API stopped, and a crash between writing files and registering loses nothing |
 | D33 | Session auth: an opaque random token in an `HttpOnly` cookie, with only its SHA-256 stored in PostgreSQL (D15). Cookie auth uses guardrail's `authImplementation = Simple`, with one `Authenticator` adapter for all resources. Writes are also checked against an `Origin` allowlist before routing (§4.1) | Guardrail `Native` (auth context on every operation, public ones included); guardrail `Custom` (cannot type optional auth apart from required); `customExtraction` (synchronous, so it cannot query the database); an http4s auth library (TSec is unmaintained) | `Simple` types optional and required auth separately and lets the handler query the database. `Native` would put auth on public routes too. The Origin check covers login CSRF, which `SameSite` does not |
+| D34 | Denormalised visibility and preview. `anchor_version.thread_visible` is kept by the trigger `thread_status_to_anchors`; `thread.preview` and `preview_author_id` are rewritten with the counters in the same transaction as each comment write. Display names stay joined at read time | Join `thread.status` in the region and bin queries (the planner chose a parallel seq scan of `thread` with a hash join) | Measured on 200k threads: a 2 Mb region with 1,000 threads takes 210 ms with the join and 6 ms without it; the whole chromosome with 100k visible threads takes ≈ 75 ms. Cost: the trigger, and B5.3 must recompute stored previews when Markdown stripping lands (no real data exists by then, so a re-seed is enough). Chosen by the maintainer |
 
 ---
 
