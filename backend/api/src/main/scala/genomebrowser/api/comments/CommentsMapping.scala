@@ -31,6 +31,8 @@ object CommentsMapping {
       },
       body = c.body.map(_.value),
       author = c.author.map(author),
+      revision = c.revision.map(_.value),
+      editedAt = c.editedAt.map(time),
       createdAt = time(c.createdAt),
       mine = c.mine
     )

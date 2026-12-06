@@ -10,11 +10,13 @@ import genomebrowser.api.generated.comments.CommentsResource.{
   CreateCommentResponse,
   CreateThreadResponse,
   DeleteCommentResponse,
+  EditCommentResponse,
   GetMarkersResponse,
   GetThreadResponse,
   ListThreadsResponse
 }
 import genomebrowser.api.generated.definitions.{
+  CommentEdit as CommentEditRequest,
   ErrorCode,
   Markers,
   NewComment as NewCommentRequest,
@@ -25,13 +27,23 @@ import genomebrowser.db.comments.{
   CommentService,
   CreateThreadResult,
   DeleteCommentResult,
+  EditCommentResult,
   MarkersResult,
   ReplyResult,
   ThreadLookup
 }
 import genomebrowser.domain.accounts.AuthenticatedUser
 import genomebrowser.domain.catalog.{Accession, SequenceName}
-import genomebrowser.domain.comments.{CommentBody, CommentError, CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
+import genomebrowser.domain.comments.{
+  CommentBody,
+  CommentEdit,
+  CommentError,
+  CommentId,
+  NewReply,
+  NewThread,
+  ThreadCursor,
+  ThreadId
+}
 
 import java.util.UUID
 
@@ -140,6 +152,39 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
             respond.Forbidden(
               ApiErrors.body(ErrorCode.members.Forbidden, "Only the author can delete this comment")
             )
+        }
+    }
+
+  override def editComment(respond: EditCommentResponse.type)(
+      authContext: Either[AuthError, AuthenticatedUser],
+      cid: UUID,
+      body: CommentEditRequest
+  ): F[EditCommentResponse] =
+    authContext match {
+      case Left(_)   => (respond.Unauthorized(notSignedIn): EditCommentResponse).pure[F]
+      case Right(au) =>
+        CommentEdit.from(body.body, body.expectedRevision) match {
+          case Left(errors) =>
+            (respond.BadRequest(
+              ApiErrors.body(ErrorCode.members.InvalidRequest, errors.map(_.message).mkString("; "))
+            ): EditCommentResponse).pure[F]
+          case Right(edit) =>
+            service.editComment(au.user.id, CommentId(cid), edit).map {
+              case EditCommentResult.Edited(comment)    => respond.Ok(CommentsMapping.comment(comment))
+              case EditCommentResult.Unchanged(comment) => respond.Ok(CommentsMapping.comment(comment))
+              case EditCommentResult.NotSignedIn        => respond.Unauthorized(notSignedIn)
+              case EditCommentResult.NotFound           => respond.NotFound(notFound("No comment with that id"))
+              case EditCommentResult.NotAuthor          =>
+                respond.Forbidden(
+                  ApiErrors.body(ErrorCode.members.Forbidden, "Only the author can edit this comment")
+                )
+              case EditCommentResult.Gone =>
+                respond.Gone(ApiErrors.body(ErrorCode.members.Gone, "This comment has been removed"))
+              case EditCommentResult.Stale =>
+                respond.Conflict(
+                  ApiErrors.body(ErrorCode.members.Conflict, "This comment has changed since that revision")
+                )
+            }
         }
     }
 

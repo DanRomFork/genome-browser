@@ -438,6 +438,45 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: editComment
+      summary: Edit one of your own comments
+      description: >-
+        Replaces the body and keeps the previous version in the history. `expected_revision` is the
+        revision the edit is based on; if the comment is at another revision the answer is 409. A body
+        equal to the current one writes nothing and returns the comment with 200, whatever the revision
+        (a repeated request).
+      tags: [comments]
+      x-jvm-package: comments
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CommentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentEdit"
+      responses:
+        "200":
+          description: The comment after the edit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "410":
+          $ref: "#/components/responses/Gone"
 components:
   securitySchemes:
     sessionCookie:
@@ -593,6 +632,19 @@ components:
           type: string
           maxLength: 20000
           description: Same rules as a thread's first comment.
+    CommentEdit:
+      type: object
+      additionalProperties: false
+      required: [body, expected_revision]
+      properties:
+        body:
+          type: string
+          maxLength: 20000
+          description: Same rules as a new comment.
+        expected_revision:
+          type: integer
+          format: int32
+          description: The comment's `revision` that this edit is based on; at least 1.
     Thread:
       type: object
       additionalProperties: false
@@ -673,6 +725,15 @@ components:
           description: Present only when visible.
         author:
           $ref: "#/components/schemas/Author"
+        revision:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Present only when visible. 1 until the first edit; send it as `expected_revision` to edit.
+        edited_at:
+          type: string
+          format: date-time
+          description: Present only when visible and edited; the time of the latest edit.
         created_at:
           type: string
           format: date-time
