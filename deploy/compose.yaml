@@ -54,7 +54,9 @@ services:
       dockerfile: deploy/cli/Dockerfile
       target: cli
     profiles: [cli]
-    environment: *db-env
+    environment:
+      <<: *db-env
+      SITE_URL: ${SITE_URL:-https://localhost}
     volumes:
       - ../data:/data
     depends_on:

@@ -49,6 +49,23 @@ Exit codes:
 
 Re-running the same command is safe: finished files are never changed, and registration does nothing if already done. `import.sh --help` lists all options.
 
+## Manage accounts
+
+The database must be up (`up -d`). Each command prints one link on stdout; stderr says who it is for and when it expires.
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cli genome-browser invite create --email <addr>
+docker compose -f deploy/compose.yaml run --rm cli genome-browser reset-link create --email <addr>
+docker compose -f deploy/compose.yaml run --rm cli genome-browser user list
+```
+
+- `invite create` makes a sign-up link for an email address. Links last 7 days. The token is after `#`, so it stays out of server logs.
+- `reset-link create` makes a password reset link for an active account. A new one replaces the user's unused reset link.
+- `user list` prints tab-separated rows (`id`, `status`, `email`, `display_name`, `created_at`, `last_seen_at`). Deleted accounts show `-` for email and name.
+- Links use `SITE_URL` from `deploy/.env`: set it to the public origin the web app is served from (default `https://localhost`). The sign-up and reset pages are not in the web app yet (frontend milestone F2), so the links do not open anything yet.
+
+Exit codes: 0 ok; 1 failure (config or database); 2 invalid email; 3 `invite create` refused because an active account already uses the email; 4 `reset-link create` refused because no active account uses the email.
+
 ## Development
 
 See `docs/` for the plan and design, and `.claude/skills/build-test/SKILL.md` for build, test and run commands.

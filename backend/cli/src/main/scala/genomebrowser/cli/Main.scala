@@ -3,6 +3,7 @@ package genomebrowser.cli
 import cats.effect.{ExitCode, IO}
 import com.monovore.decline.Opts
 import com.monovore.decline.effect.CommandIOApp
+import genomebrowser.cli.accounts.{InviteCommand, ResetLinkCommand, UserListCommand}
 import genomebrowser.cli.register.RegisterAssemblyCommand
 
 object Main
@@ -10,5 +11,10 @@ object Main
       name = "genome-browser",
       header = "Genome Browser maintenance commands"
     ) {
-  override def main: Opts[IO[ExitCode]] = Opts.subcommand(RegisterAssemblyCommand.command)
+  override def main: Opts[IO[ExitCode]] =
+    Opts
+      .subcommand(RegisterAssemblyCommand.command)
+      .orElse(Opts.subcommand(InviteCommand.command))
+      .orElse(Opts.subcommand(ResetLinkCommand.command))
+      .orElse(Opts.subcommand(UserListCommand.command))
 }

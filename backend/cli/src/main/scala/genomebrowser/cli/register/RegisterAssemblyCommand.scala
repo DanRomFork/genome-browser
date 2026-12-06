@@ -4,8 +4,9 @@ import cats.effect.std.{Console, Env}
 import cats.effect.{ExitCode, IO}
 import cats.syntax.all.*
 import com.monovore.decline.{Command, Opts}
+import genomebrowser.cli.{CliDatabase, ExitCodes}
+import genomebrowser.db.DbConfig
 import genomebrowser.db.catalog.{CatalogRegistrar, RegistrationResult}
-import genomebrowser.db.{Database, DbConfig, Migrations}
 import genomebrowser.domain.catalog.AssemblyRegistration
 
 import java.nio.file.Path
@@ -21,12 +22,10 @@ object RegisterAssemblyCommand {
   def run(setDir: Path)(implicit env: Env[IO]): IO[ExitCode] = {
     implicit val console: Console[IO] = Console.make[IO]
     val program = for {
-      cfg <- DbConfig.load[IO]
+      _ <- DbConfig.load[IO] // fail on bad config before reading the directory
       read <- ImportDirectory.read(setDir)
       code <- finish(read) { registration =>
-        Database.transactor[IO](cfg.copy(poolSize = 2)).use { xa =>
-          Migrations.migrate[IO](xa.kernel) *> register(registration, CatalogRegistrar.database[IO](xa))
-        }
+        CliDatabase.use(xa => register(registration, CatalogRegistrar.database[IO](xa)))
       }
     } yield code
     program.handleErrorWith(unexpected)
@@ -42,7 +41,7 @@ object RegisterAssemblyCommand {
       register: AssemblyRegistration => IO[ExitCode]
   )(implicit c: Console[IO]): IO[ExitCode] =
     read match {
-      case Left(problems)      => problems.traverse_(c.errorln(_)).as(ExitCodes.InvalidDirectory)
+      case Left(problems)      => problems.traverse_(c.errorln(_)).as(ExitCodes.InvalidInput)
       case Right(registration) => register(registration)
     }
 
@@ -56,9 +55,9 @@ object RegisterAssemblyCommand {
         val default = if (isDefault) "default" else "not default"
         val detail =
           if (newAssembly) s"new assembly, $sequenceCount sequences, $default" else s"existing assembly, $default"
-        c.println(s"registered $accession $set ($detail)").as(ExitCodes.Registered)
+        c.println(s"registered $accession $set ($detail)").as(ExitCodes.Success)
       case RegistrationResult.AlreadyRegistered =>
-        c.println(s"already registered $accession $set; nothing changed").as(ExitCodes.Registered)
+        c.println(s"already registered $accession $set; nothing changed").as(ExitCodes.Success)
       case RegistrationResult.Conflict(reason) =>
         c.errorln(reason.message).as(ExitCodes.Conflict)
     }

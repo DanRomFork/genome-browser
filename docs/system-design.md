@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.9 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.10 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.10:**
+- Admin account commands as built in B3.3 (§6.6): `invite create`, `reset-link create`, `user list`, and their exit codes. Links are built from `SITE_URL` (§8).
 
 **Changes in v0.9:**
 - Session auth as built in B3.2a (§4.1, §4.2): cookie attributes, the Origin rule, `COOKIE_SECURE` and `ALLOWED_ORIGINS`, and guardrail's `Simple` auth mode (D33).
@@ -380,6 +383,10 @@ Annotation sets are immutable (HLD D4) and every set gets its own directory, so 
 
 `DELETE /me` → the anonymisation transaction in section 5.3 → the session cookie is cleared.
 
+### 6.6 Account admin commands [P]
+
+The Scala CLI (D26) runs these and prints one link on stdout: `invite create --email E` gives `${SITE_URL}/signup#invite=<token>`, and `reset-link create --email E` gives `${SITE_URL}/reset-password#token=<token>`. Both expire after 7 days. An invite is refused (exit 3) if an active account uses the email. A reset link is refused (exit 4) if none does; a new one replaces the account's unused reset link. Exit 2 is an invalid email and 1 a failure. `user list` prints users as TSV.
+
 ---
 
 ## 7. Durability and recovery
@@ -422,6 +429,7 @@ Annotation sets are immutable (HLD D4) and every set gets its own directory, so 
 - Content Security Policy: scripts only from the site itself. JBrowse's UI library (emotion) injects styles at runtime, so `style-src 'unsafe-inline'` is needed (nonces would not cover emotion's inserted `<style>` elements without extra work). JBrowse also uses a data-URI image, so `img-src 'self' data:`. Full policy and `worker-src 'none'` (main-thread RPC) in `docs/spike-results.md` section 7, verified on a production build. Web-worker rendering would need `worker-src 'self'` and `connect-src blob:`.
 - Comment text is Markdown with raw HTML off and a link-scheme allowlist (D27); previews are plain text.
 - Invite and reset tokens: random, stored hashed, single use, expire after 7 days. An invite works only for the email address it was issued to. They sit in the URL fragment (`/signup#invite=…`, `/reset-password#token=…`), so they never reach server logs or `Referer`.
+- `SITE_URL` (CLI environment, default `https://localhost`) is the origin the printed links use. Set it in `deploy/.env` to the public origin the web app is served from.
 - Rate limits as in section 4.4. Request body size limited in nginx.
 - Dependency override in the CLI image: `@jbrowse/cli` 4.3.0 depends on `decompress` (≤ 4.2.1, no patched release; GHSA-mp2f-45pm-3cg9 critical, GHSA-h39j-r5qq-r9mm, GHSA-jwp9-9v96-94mx: archive extraction can write outside the target directory). `deploy/cli/jbrowse/package.json` overrides it with the maintained fork `npm:@xhmikosr/decompress@11.1.4` (also past GHSA-hrh2-vp3x-79xf). Only `jbrowse create`/`upgrade` extract archives; we run only `jbrowse text-index`, which never loads `decompress` and which the CLI smoke test exercises (so the fork itself is untested; it only matters for create/upgrade). If a jbrowse command fails with a `decompress` import error, this override is the first suspect; drop it once JBrowse ships a fix. Details in `deploy/cli/Dockerfile`.
 - [H] PostgreSQL listens only inside the Docker network. SSH by key only; firewall allows ports 22, 80 and 443.

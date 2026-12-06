@@ -1,6 +1,6 @@
 package genomebrowser.db.accounts
 
-import genomebrowser.domain.accounts.{SecretToken, User}
+import genomebrowser.domain.accounts.{DisplayName, EmailAddress, SecretToken, User, UserId}
 
 import java.time.Instant
 
@@ -26,3 +26,18 @@ object InviteResult {
   final case class Issued(invite: IssuedToken) extends InviteResult
   case object EmailInUse extends InviteResult
 }
+
+sealed trait ResetLinkResult
+object ResetLinkResult {
+  final case class Issued(reset: IssuedToken) extends ResetLinkResult
+  case object NoSuchUser extends ResetLinkResult
+}
+
+final case class UserSummary(
+    id: UserId,
+    status: String,
+    email: Option[EmailAddress],
+    displayName: Option[DisplayName],
+    createdAt: Instant,
+    lastSeenAt: Option[Instant]
+)

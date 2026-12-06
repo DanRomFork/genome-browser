@@ -39,6 +39,11 @@ private[db] object AccountSql {
     sql"""SELECT id, email, display_name, password_hash, created_at FROM app_user
           WHERE email = $email AND status = 'active'""".query[LoginRow]
 
+  // Row lock: serialises concurrent changes for one user (reset-link creation).
+  def lockActiveUserByEmail(email: String): Query0[LoginRow] =
+    sql"""SELECT id, email, display_name, password_hash, created_at FROM app_user
+          WHERE email = $email AND status = 'active' FOR UPDATE""".query[LoginRow]
+
   def emailInUse(email: String): Query0[Boolean] =
     sql"SELECT EXISTS (SELECT 1 FROM app_user WHERE email = $email)".query[Boolean]
 
@@ -56,6 +61,27 @@ private[db] object AccountSql {
 
   def markInviteUsed(inviteId: Long, now: Instant, userId: Long): Update0 =
     sql"UPDATE invite SET used_at = $now, used_by = $userId WHERE id = $inviteId".update
+
+  final case class UserListRow(
+      id: Long,
+      status: String,
+      email: Option[String],
+      displayName: Option[String],
+      createdAt: Instant,
+      lastSeenAt: Option[Instant]
+  )
+
+  def listUsers: Query0[UserListRow] =
+    sql"""SELECT u.id, u.status, u.email, u.display_name, u.created_at, max(s.last_used_at)
+          FROM app_user u LEFT JOIN session s ON s.user_id = u.id
+          GROUP BY u.id ORDER BY u.id""".query[UserListRow]
+
+  // password resets
+  def deleteUnusedResets(userId: Long): Update0 =
+    sql"DELETE FROM password_reset WHERE user_id = $userId AND used_at IS NULL".update
+
+  def insertReset(tokenHash: Array[Byte], userId: Long, now: Instant, expiresAt: Instant): Update0 =
+    sql"INSERT INTO password_reset (token_hash, user_id, created_at, expires_at) VALUES ($tokenHash, $userId, $now, $expiresAt)".update
 
   // sessions
   // Written as INSERT ... SELECT so that a user deleted meanwhile gets no session (0 rows).
