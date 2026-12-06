@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.15 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.16 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.16:**
+- B4.7: CLI `comment hide` (§6.6, satisfies FR12) and `seed-e2e` as built: exit codes, the `E2E_SEED` guard, the JSON output, and the lock order for hide.
 
 **Changes in v0.15:**
 - B4.6: the per-user comment limit as built (§4.4); `PUT /threads/{id}` and `PUT /threads/{id}/comments/{cid}` answer 429 when it is reached.
@@ -418,6 +421,10 @@ Annotation sets are immutable (HLD D4) and every set gets its own directory, so 
 ### 6.6 Account admin commands [P]
 
 The Scala CLI (D26) runs these and prints one link on stdout: `invite create --email E` gives `${SITE_URL}/signup#invite=<token>`, and `reset-link create --email E` gives `${SITE_URL}/reset-password#token=<token>`. Both expire after 7 days. An invite is refused (exit 3) if an active account uses the email. A reset link is refused (exit 4) if none does; a new one replaces the account's unused reset link. Exit 2 is an invalid email and 1 a failure. `user list` prints users as TSV.
+
+Moderation (B4.7): `comment hide --id <uuid>` hides one comment (FR12). It locks the thread row, then the comment row, and takes no user lock. That is a suffix of the comment-write order in §5.3 (user, thread, comment), so the two orders cannot form a cycle. The thread leaves the track when no visible comment is left (§5.3). Hiding a hidden comment is a no-op. Exit 0 hidden or already hidden; 1 failure; 2 invalid id; 3 the author deleted the comment, which stays deleted; 4 unknown id.
+
+Test seeding (B4.7): `seed-e2e` creates two fixed users (alice and bob, `@e2e.test`) with generated passwords and sessions, and prints them as JSON on stdout. It refuses unless `E2E_SEED=1` is set (exit 2) and the database has no users, deleted ones included (exit 3). The check and the inserts run under a table lock, so two parallel runs cannot both seed. Exit 0 seeded; 1 failure. Compose never sets `E2E_SEED`.
 
 ---
 

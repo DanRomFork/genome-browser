@@ -30,15 +30,16 @@ object Dependencies {
     "org.postgresql" % "postgresql" % V.postgresql
   )
 
+  val circe = Seq("io.circe" %% "circe-core" % V.circe)
+
   val http4s = Seq(
     "org.http4s" %% "http4s-ember-server" % V.http4s,
     "org.http4s" %% "http4s-server" % V.http4s,
     "org.http4s" %% "http4s-dsl" % V.http4s,
     "org.http4s" %% "http4s-circe" % V.http4s,
     // generated guardrail code imports the client package
-    "org.http4s" %% "http4s-client" % V.http4s,
-    "io.circe" %% "circe-core" % V.circe
-  )
+    "org.http4s" %% "http4s-client" % V.http4s
+  ) ++ circe
 
   val password4j = Seq("com.password4j" % "password4j" % V.password4j)
 

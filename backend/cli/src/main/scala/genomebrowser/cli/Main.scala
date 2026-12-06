@@ -4,6 +4,7 @@ import cats.effect.{ExitCode, IO}
 import com.monovore.decline.Opts
 import com.monovore.decline.effect.CommandIOApp
 import genomebrowser.cli.accounts.{InviteCommand, ResetLinkCommand, UserListCommand}
+import genomebrowser.cli.comments.{CommentCommand, SeedE2eCommand}
 import genomebrowser.cli.register.RegisterAssemblyCommand
 
 object Main
@@ -17,4 +18,6 @@ object Main
       .orElse(Opts.subcommand(InviteCommand.command))
       .orElse(Opts.subcommand(ResetLinkCommand.command))
       .orElse(Opts.subcommand(UserListCommand.command))
+      .orElse(Opts.subcommand(CommentCommand.command))
+      .orElse(Opts.subcommand(SeedE2eCommand.command))
 }

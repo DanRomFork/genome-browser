@@ -58,7 +58,7 @@ lazy val cli = (project in file("cli"))
   .dependsOn(db, testkit % "test->compile")
   .settings(
     packagingSettings("genome-browser"),
-    libraryDependencies ++= decline ++ logback ++ munitTest
+    libraryDependencies ++= decline ++ circe ++ logback ++ munitTest
   )
 
 addCommandAlias("check", "; scalafmtSbtCheck; scalafmtCheckAll; scalafixAll --check; test")

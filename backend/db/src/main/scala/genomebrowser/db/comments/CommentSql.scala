@@ -168,6 +168,9 @@ private[db] object CommentSql {
   def markDeleted(id: UUID, now: Instant): Update0 =
     sql"UPDATE comment SET status = 'deleted', deleted_at = $now WHERE id = $id".update
 
+  def markHidden(id: UUID, now: Instant): Update0 =
+    sql"UPDATE comment SET status = 'hidden', hidden_at = $now WHERE id = $id".update
+
   def commentRow(id: UUID): Query0[CommentRow] =
     sql"""SELECT c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.created_at
           FROM comment c JOIN app_user u ON u.id = c.author_id WHERE c.id = $id""".query[CommentRow]

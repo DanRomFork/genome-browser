@@ -66,6 +66,16 @@ docker compose -f deploy/compose.yaml run --rm cli genome-browser user list
 
 Exit codes: 0 ok; 1 failure (config or database); 2 invalid email; 3 `invite create` refused because an active account already uses the email; 4 `reset-link create` refused because no active account uses the email.
 
+## Moderate comments
+
+The database must be up (`up -d`).
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cli genome-browser comment hide --id <uuid>
+```
+
+Hides a comment. The thread leaves the track once no visible comment is left. Hiding an already hidden comment does nothing. Exit codes: 0 hidden or already hidden; 1 failure; 2 invalid id (not a lowercase UUID); 3 the author deleted the comment, which stays deleted; 4 no comment with that id.
+
 ## Development
 
-See `docs/` for the plan and design, and `.claude/skills/build-test/SKILL.md` for build, test and run commands.
+See `docs/` for the plan and design, and `.claude/skills/build-test/SKILL.md` for build, test and run commands. `genome-browser seed-e2e` creates fixture users for the browser tests; it refuses unless `E2E_SEED=1` is set and the database has no accounts.

@@ -102,7 +102,7 @@ object UserListCommand {
     }
 }
 
-private[accounts] object AccountCommands {
+private[cli] object AccountCommands {
   val now: IO[Instant] = Clock[IO].realTimeInstant.map(_.truncatedTo(ChronoUnit.MICROS))
 
   def instant(at: Instant): String = at.truncatedTo(ChronoUnit.SECONDS).toString
