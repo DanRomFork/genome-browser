@@ -69,7 +69,8 @@ private[comments] object ThreadLoader {
       body = Option.when(visible)(stored("body", CommentBody.from(row.body))),
       author = Option.when(visible)(author(row)),
       createdAt = row.createdAt,
-      mine = visible && viewer.contains(UserId(row.authorId))
+      // A deleted account owns nothing, even if a stale viewer id reached here.
+      mine = visible && row.authorStatus != "deleted" && viewer.contains(UserId(row.authorId))
     )
   }
 
