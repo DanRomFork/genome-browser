@@ -32,13 +32,13 @@ class MigrationsSuite extends CatsEffectSuite {
     } finally c.close()
   }
 
-  test("migrate on a fresh database applies 3 migrations and creates flyway_schema_history") {
+  test("migrate on a fresh database applies 4 migrations and creates flyway_schema_history") {
     for {
       cfg <- freshDb
       n <- Database.transactor[IO](cfg).use(xa => Migrations.migrate[IO](xa.kernel))
       exists <- historyTableExists(cfg)
     } yield {
-      assertEquals(n, 3)
+      assertEquals(n, 4)
       assert(exists)
     }
   }
@@ -49,7 +49,7 @@ class MigrationsSuite extends CatsEffectSuite {
       r <- Database
         .transactor[IO](cfg)
         .use(xa => Migrations.migrate[IO](xa.kernel).product(Migrations.migrate[IO](xa.kernel)))
-    } yield assertEquals(r, (3, 0))
+    } yield assertEquals(r, (4, 0))
   }
 
   test("Location matches the testkit location") {

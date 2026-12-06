@@ -63,11 +63,14 @@ private[comments] object ThreadLoader {
   def view(row: CommentSql.CommentRow, viewer: Option[UserId]): CommentView = {
     val status = stored("comment status", CommentStatus.fromDb(row.status).toRight(row.status))
     val visible = status == CommentStatus.Visible
+    val revision = stored("revision", Revision.from(row.revision))
     CommentView(
       id = CommentId(row.id),
       status = status,
       body = Option.when(visible)(stored("body", CommentBody.from(row.body))),
       author = Option.when(visible)(author(row)),
+      revision = Option.when(visible)(revision),
+      editedAt = row.editedAt.filter(_ => visible && revision != Revision.First),
       createdAt = row.createdAt,
       // A deleted account owns nothing, even if a stale viewer id reached here.
       mine = visible && row.authorStatus != "deleted" && viewer.contains(UserId(row.authorId))

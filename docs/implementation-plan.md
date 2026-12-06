@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0, B1, B2, B3 and B4 done. Next: B5.1.
+**Status:** P, B0, B1, B2, B3, B4 and B5.1a done. Next: B5.1b.
 
 ## How the work runs
 
@@ -152,7 +152,8 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 ### B5 Comment enrichments API
 
-- **B5.1** Edit API: `PATCH /comments/{cid}` with `expected_revision` (409 when stale) and the `comment_revision` table (D28).
+- **B5.1a** Edit in the database layer: migration V4 (`comment.revision`, `edited_at`, append-only `comment_revision`), the edit service (stale revision conflicts, an unchanged body is a no-op), and replay checks for new threads and replies compare against the original body (D28).
+- **B5.1b** Edit API: `PATCH /comments/{cid}` with `{body, expected_revision}`: 200, 409 when stale, 403 not the author, 410 removed (D28).
 - **B5.2** Revisions endpoint: `GET /comments/{cid}/revisions`.
 - **B5.3** Markdown-stripped plain-text previews for `/markers` (a pure function in `domain`, D27).
 

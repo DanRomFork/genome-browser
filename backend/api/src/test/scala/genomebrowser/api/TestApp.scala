@@ -23,6 +23,7 @@ import genomebrowser.db.comments.{
   CommentService,
   CreateThreadResult,
   DeleteCommentResult,
+  EditCommentResult,
   MarkersResult,
   ReplyResult,
   ThreadLookup,
@@ -30,7 +31,7 @@ import genomebrowser.db.comments.{
 }
 import genomebrowser.domain.accounts.*
 import genomebrowser.domain.catalog.{Accession, SequenceName}
-import genomebrowser.domain.comments.{CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
+import genomebrowser.domain.comments.{CommentEdit, CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
 import org.http4s.HttpApp
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.noop.NoOpFactory
@@ -68,6 +69,8 @@ object TestApp {
       IO.pure(ReplyResult.NotSignedIn)
     override def deleteComment(who: UserId, id: CommentId): IO[DeleteCommentResult] =
       IO.pure(DeleteCommentResult.NotSignedIn)
+    override def editComment(who: UserId, id: CommentId, edit: CommentEdit): IO[EditCommentResult] =
+      IO.pure(EditCommentResult.NotSignedIn)
   }
   val noCommentRepository: CommentRepository[IO] = new CommentRepository[IO] {
     override def thread(id: ThreadId, viewer: Option[UserId]): IO[ThreadLookup] = IO.pure(ThreadLookup.NotFound)

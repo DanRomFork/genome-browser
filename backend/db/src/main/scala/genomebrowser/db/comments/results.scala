@@ -40,6 +40,17 @@ object DeleteCommentResult {
   case object NotSignedIn extends DeleteCommentResult
 }
 
+sealed trait EditCommentResult
+object EditCommentResult {
+  final case class Edited(comment: CommentView) extends EditCommentResult
+  final case class Unchanged(comment: CommentView) extends EditCommentResult
+  case object NotSignedIn extends EditCommentResult
+  case object NotFound extends EditCommentResult
+  case object NotAuthor extends EditCommentResult
+  case object Gone extends EditCommentResult
+  case object Stale extends EditCommentResult
+}
+
 sealed trait MarkersResult
 object MarkersResult {
   final case class Threads(threads: List[ThreadSummary]) extends MarkersResult

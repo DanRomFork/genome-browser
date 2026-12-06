@@ -24,6 +24,11 @@ trait CommentService[F[_]] {
 
   /** Only the author deletes; repeating the delete is a no-op. */
   def deleteComment(who: UserId, id: CommentId): F[DeleteCommentResult]
+
+  /** Only the author edits a visible comment. The same body is a no-op whatever `expected` says, so a retried edit
+    * succeeds; otherwise `expected` must be the current revision. The thread's last activity does not move.
+    */
+  def editComment(who: UserId, id: CommentId, edit: CommentEdit): F[EditCommentResult]
 }
 
 object CommentService {
@@ -41,6 +46,9 @@ object CommentService {
 
       override def deleteComment(who: UserId, id: CommentId): F[DeleteCommentResult] =
         now.flatMap(at => deleteTx(who, id, at).transact(xa))
+
+      override def editComment(who: UserId, id: CommentId, edit: CommentEdit): F[EditCommentResult] =
+        now.flatMap(at => editTx(who, id, edit, at).transact(xa))
     }
 
   // Lock order: app_user, thread, comment.
@@ -134,6 +142,36 @@ object CommentService {
                   CommentSql.markDeleted(id.value, at).run *> refreshThread(ThreadId(threadId), None).as(
                     DeleteCommentResult.Deleted: DeleteCommentResult
                   )
+            } yield result
+        }
+    }
+
+  private def editTx(who: UserId, id: CommentId, edit: CommentEdit, at: Instant): ConnectionIO[EditCommentResult] =
+    CommentSql.lockActiveUser(who.value).option.flatMap {
+      case None    => (EditCommentResult.NotSignedIn: EditCommentResult).pure[ConnectionIO]
+      case Some(_) =>
+        CommentSql.commentThread(id.value).option.flatMap {
+          case None           => (EditCommentResult.NotFound: EditCommentResult).pure[ConnectionIO]
+          case Some(threadId) =>
+            for {
+              _ <- CommentSql.lockThread(threadId).unique
+              locked <- CommentSql.lockCommentForEdit(id.value).unique
+              result <-
+                if (locked.authorId != who.value) (EditCommentResult.NotAuthor: EditCommentResult).pure[ConnectionIO]
+                else if (locked.status != CommentStatus.Visible.dbValue)
+                  (EditCommentResult.Gone: EditCommentResult).pure[ConnectionIO]
+                else if (locked.body == edit.body.value)
+                  replyView(id, who).map(EditCommentResult.Unchanged(_): EditCommentResult)
+                else if (locked.revision != edit.expected.value)
+                  (EditCommentResult.Stale: EditCommentResult).pure[ConnectionIO]
+                else
+                  for {
+                    _ <- CommentSql.archiveRevision(id.value).run
+                    updated <- CommentSql.updateBody(id.value, edit.body.value, locked.revision, at).run
+                    _ = if (updated != 1) throw new IllegalStateException(s"comment ${id.value} changed under its lock")
+                    _ <- refreshThread(ThreadId(threadId), None)
+                    view <- replyView(id, who)
+                  } yield EditCommentResult.Edited(view): EditCommentResult
             } yield result
         }
     }

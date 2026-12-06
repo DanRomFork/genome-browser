@@ -35,4 +35,8 @@ object CommentError {
   case object InvertedRegion extends CommentError {
     def message: String = "start must not be greater than end"
   }
+
+  case object InvalidRevision extends CommentError {
+    def message: String = "expected_revision must be at least 1"
+  }
 }

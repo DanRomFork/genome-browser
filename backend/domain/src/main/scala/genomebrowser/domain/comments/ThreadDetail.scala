@@ -17,15 +17,22 @@ final case class ThreadDetail(
     comments: List[CommentView]
 )
 
-/** `body` and `author` are Some exactly when the status is Visible, and `mine` is false otherwise. */
+/** `body`, `author` and `revision` are Some exactly when the status is Visible, and `mine` is false otherwise.
+  * `editedAt` is Some exactly when the comment is Visible and its revision is above First.
+  */
 final case class CommentView(
     id: CommentId,
     status: CommentStatus,
     body: Option[CommentBody],
     author: Option[Author],
+    revision: Option[Revision],
+    editedAt: Option[Instant],
     createdAt: Instant,
     mine: Boolean
 )
+
+/** One version of a comment's text, as read from its history. */
+final case class CommentRevision(revision: Revision, body: CommentBody, createdAt: Instant)
 
 final case class ThreadSummary(
     id: ThreadId,

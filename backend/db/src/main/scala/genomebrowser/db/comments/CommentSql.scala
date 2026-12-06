@@ -57,8 +57,12 @@ private[db] object CommentSql {
       authorName: Option[String],
       body: String,
       status: String,
+      revision: Int,
+      editedAt: Option[Instant],
       createdAt: Instant
   )
+
+  final case class EditLockRow(authorId: Long, status: String, body: String, revision: Int)
 
   final case class MarkerRow(
       id: UUID,
@@ -99,7 +103,9 @@ private[db] object CommentSql {
   def threadOrigin(id: UUID): Query0[OriginRow] =
     sql"""SELECT t.status, t.created_by, asm.accession, s.name, lower(a.span), upper(a.span),
                  aset.slug, t.feature_id, t.feature_type, t.feature_label,
-                 (SELECT c.body FROM comment c WHERE c.thread_id = t.id ORDER BY c.seq LIMIT 1)
+                 (SELECT COALESCE(r.body, c.body) FROM comment c
+                  LEFT JOIN comment_revision r ON r.comment_id = c.id AND r.revision = 1
+                  WHERE c.thread_id = t.id ORDER BY c.seq LIMIT 1)
           FROM thread t
           JOIN anchor_version a ON a.thread_id = t.id AND a.method = 'original'
           JOIN assembly asm ON asm.id = a.assembly_id
@@ -157,13 +163,30 @@ private[db] object CommentSql {
     sql"SELECT status FROM thread WHERE id = $id FOR UPDATE".query[String]
 
   def commentOrigin(id: UUID): Query0[CommentOriginRow] =
-    sql"SELECT thread_id, author_id, body, status FROM comment WHERE id = $id".query[CommentOriginRow]
+    // The body as first sent: revision 1 of the history once the comment has been edited.
+    sql"""SELECT c.thread_id, c.author_id, COALESCE(r.body, c.body), c.status
+          FROM comment c LEFT JOIN comment_revision r ON r.comment_id = c.id AND r.revision = 1
+          WHERE c.id = $id""".query[CommentOriginRow]
 
   def commentThread(id: UUID): Query0[UUID] =
     sql"SELECT thread_id FROM comment WHERE id = $id".query[UUID]
 
   def lockComment(id: UUID): Query0[(Long, String)] =
     sql"SELECT author_id, status FROM comment WHERE id = $id FOR UPDATE".query[(Long, String)]
+
+  def lockCommentForEdit(id: UUID): Query0[EditLockRow] =
+    sql"SELECT author_id, status, body, revision FROM comment WHERE id = $id FOR UPDATE".query[EditLockRow]
+
+  // Copies the current version into the history; it must run before updateBody.
+  def archiveRevision(id: UUID): Update0 =
+    sql"""INSERT INTO comment_revision (comment_id, revision, body, created_at)
+          SELECT id, revision, body, COALESCE(edited_at, created_at) FROM comment WHERE id = $id""".update
+
+  // edited_at only moves forward, so a clock behind the last edit cannot break edited_at >= created_at.
+  def updateBody(id: UUID, body: String, expected: Int, now: Instant): Update0 =
+    sql"""UPDATE comment SET body = $body, revision = revision + 1,
+                 edited_at = GREATEST($now::timestamptz, COALESCE(edited_at, created_at))
+          WHERE id = $id AND revision = $expected""".update
 
   // Keeps hidden_at when the comment was hidden first.
   def markDeleted(id: UUID, now: Instant): Update0 =
@@ -173,7 +196,7 @@ private[db] object CommentSql {
     sql"UPDATE comment SET status = 'hidden', hidden_at = $now WHERE id = $id".update
 
   def commentRow(id: UUID): Query0[CommentRow] =
-    sql"""SELECT c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.created_at
+    sql"""SELECT c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.revision, c.edited_at, c.created_at
           FROM comment c JOIN app_user u ON u.id = c.author_id WHERE c.id = $id""".query[CommentRow]
 
   // Header and comments in one statement, so both come from one snapshot. The header uses the current anchor on the
@@ -182,7 +205,7 @@ private[db] object CommentSql {
     sql"""SELECT t.status, asm.accession, s.name, lower(a.span), upper(a.span),
                  aset.slug, t.feature_id, t.feature_type, t.feature_label,
                  t.comment_count, t.created_at, t.last_activity_at,
-                 c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.created_at
+                 c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.revision, c.edited_at, c.created_at
           FROM thread t
           JOIN anchor_version o ON o.thread_id = t.id AND o.method = 'original'
           JOIN anchor_version a ON a.thread_id = t.id AND a.assembly_id = o.assembly_id AND a.is_current

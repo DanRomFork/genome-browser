@@ -126,7 +126,29 @@ private[comments] object CommentTestSupport {
     def badAnchors(id: UUID) =
       sql"""SELECT count(*) FROM anchor_version a JOIN thread t ON t.id = a.thread_id
             WHERE t.id = $id AND a.thread_visible <> (t.status = 'visible')""".query[Long].unique
+    // Every comment's edit history: revision = 1 + history rows, numbered exactly 1..revision-1, edited_at set iff
+    // revised, history times non-decreasing and none after edited_at, revision 1 written at created_at.
+    val revisions =
+      sql"SELECT id, revision, edited_at, created_at FROM comment ORDER BY id"
+        .query[(UUID, Int, Option[Instant], Instant)]
+        .to[List]
+    def history(id: UUID) =
+      sql"SELECT revision, created_at FROM comment_revision WHERE comment_id = $id ORDER BY revision"
+        .query[(Int, Instant)]
+        .to[List]
+    val revisionProblems = revisions.flatMap(_.flatTraverse { case (id, revision, editedAt, createdAt) =>
+      history(id).map { h =>
+        List(
+          Option.when(h.map(_._1) != (1 until revision).toList)(s"$id: revision $revision but history ${h.map(_._1)}"),
+          Option.when(editedAt.isEmpty != (revision == 1))(s"$id: edited_at $editedAt at revision $revision"),
+          Option.when(h.map(_._2) != h.map(_._2).sorted)(s"$id: history times not monotonic"),
+          Option.when(h.headOption.exists(_._2 != createdAt))(s"$id: revision 1 not written at created_at"),
+          Option.when(editedAt.exists(e => h.exists(_._2.isAfter(e))))(s"$id: history after edited_at")
+        ).flatten
+      }
+    })
     (for {
+      revs <- revisionProblems
       ts <- threads
       problems <- ts.flatTraverse { case (id, status, count, preview, previewAuthor) =>
         for {
@@ -147,6 +169,6 @@ private[comments] object CommentTestSupport {
           ).flatten
         }
       }
-    } yield problems).transact(xa)
+    } yield revs ++ problems).transact(xa)
   }
 }
