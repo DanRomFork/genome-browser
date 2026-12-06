@@ -4,7 +4,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.3:** the catalog registrar moves into B2.2, so B2.5 is the CLI command only.
 
-**Status:** P, B0, B1 and B2 done. Next: B3.1.
+**Status:** P, B0, B1, B2 and B3.1 done. Next: B3.2a.
 
 **Status:** P, B0, B1 and B2.1 done. Next: B2.2.
 
@@ -126,10 +126,12 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### B3 Accounts API
 
 - **B3.1** Schema and the password-hashing seam (Argon2id through password4j).
-- **B3.2** Sign-up, login, logout, `/me`, sessions (hashed IDs, 30-day idle expiry), `Origin` check, login rate limit.
+- **B3.2a** Sessions (hashed IDs, 30-day idle expiry), the session cookie, login, logout, `/me`, `Origin` check.
+- **B3.2b** Sign-up with an invite (`POST /signup`), terms acceptance.
+- **B3.2c** Login rate limit (5 failures per 15 min per account; 429 with `Retry-After`).
 - **B3.3** CLI: `invite create`, `reset-link create`, `user list`.
 - **B3.4** Password reset (`POST /password-reset`) and password change (`POST /me/password`).
-- **B3.5** Delete account: anonymise in one transaction, sessions removed.
+- **B3.5** Delete account (password re-entered): anonymise in one transaction, sessions removed.
 
 **Done when:** HTTP and CLI tests are green, with contract validation; deleting an account leaves no personal fields.
 
