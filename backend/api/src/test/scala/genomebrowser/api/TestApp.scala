@@ -25,11 +25,12 @@ import genomebrowser.db.comments.{
   DeleteCommentResult,
   MarkersResult,
   ReplyResult,
-  ThreadLookup
+  ThreadLookup,
+  ThreadPage
 }
 import genomebrowser.domain.accounts.*
 import genomebrowser.domain.catalog.{Accession, SequenceName}
-import genomebrowser.domain.comments.{CommentId, NewReply, NewThread, ThreadId}
+import genomebrowser.domain.comments.{CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
 import org.http4s.HttpApp
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.noop.NoOpFactory
@@ -72,6 +73,8 @@ object TestApp {
     override def thread(id: ThreadId, viewer: Option[UserId]): IO[ThreadLookup] = IO.pure(ThreadLookup.NotFound)
     override def markers(assembly: Accession, sequence: SequenceName, start: Long, end: Long): IO[MarkersResult] =
       IO.pure(MarkersResult.UnknownAssembly)
+    override def listThreads(assembly: Accession, after: Option[ThreadCursor]): IO[Option[ThreadPage]] =
+      IO.pure(None)
   }
 
   def httpApp(

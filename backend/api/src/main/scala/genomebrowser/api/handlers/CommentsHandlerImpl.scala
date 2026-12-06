@@ -11,7 +11,8 @@ import genomebrowser.api.generated.comments.CommentsResource.{
   CreateThreadResponse,
   DeleteCommentResponse,
   GetMarkersResponse,
-  GetThreadResponse
+  GetThreadResponse,
+  ListThreadsResponse
 }
 import genomebrowser.api.generated.definitions.{
   ErrorCode,
@@ -30,7 +31,7 @@ import genomebrowser.db.comments.{
 }
 import genomebrowser.domain.accounts.AuthenticatedUser
 import genomebrowser.domain.catalog.{Accession, SequenceName}
-import genomebrowser.domain.comments.{CommentBody, CommentError, CommentId, NewReply, NewThread, ThreadId}
+import genomebrowser.domain.comments.{CommentBody, CommentError, CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
 
 import java.util.UUID
 
@@ -173,6 +174,26 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
               }
           }
       }
+
+  override def listThreads(
+      respond: ListThreadsResponse.type
+  )(asm: String, cursor: Option[String]): F[ListThreadsResponse] =
+    cursor.map(c => ThreadCursor.decode(c).toRight(())).sequence match {
+      case Left(_) =>
+        (respond.BadRequest(ApiErrors.body(ErrorCode.members.InvalidRequest, "Invalid cursor")): ListThreadsResponse)
+          .pure[F]
+      case Right(after) =>
+        Accession.from(asm) match {
+          case Left(_) =>
+            (respond.NotFound(notFound("No assembly with that accession")): ListThreadsResponse).pure[F]
+          case Right(accession) =>
+            repo.listThreads(accession, after).map {
+              case Some(page) =>
+                respond.Ok(CommentsMapping.threadPage(page))
+              case None => respond.NotFound(notFound(s"No assembly with accession ${accession.value}"))
+            }
+        }
+    }
 
   private def notFound(message: String) = ApiErrors.body(ErrorCode.members.NotFound, message)
 

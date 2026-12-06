@@ -18,6 +18,10 @@ trait CommentRepository[F[_]] {
     * has checked `start <= end`.
     */
   def markers(assembly: Accession, sequence: SequenceName, start: Long, end: Long): F[MarkersResult]
+
+  /** Visible threads anchored on the assembly, newest activity first, one page after `after`. None: unknown assembly.
+    */
+  def listThreads(assembly: Accession, after: Option[ThreadCursor]): F[Option[ThreadPage]]
 }
 
 object CommentRepository {
@@ -50,6 +54,27 @@ object CommentRepository {
                     case None         => (MarkersResult.Threads(Nil): MarkersResult).pure[ConnectionIO]
                     case Some(region) => markersIn(seq.id, region)
                   }
+              }
+          }
+        read.transact(xa)
+      }
+
+      override def listThreads(assembly: Accession, after: Option[ThreadCursor]): F[Option[ThreadPage]] = {
+        val read: ConnectionIO[Option[ThreadPage]] =
+          CommentSql.assemblyId(assembly.value).option.flatMap {
+            case None        => none[ThreadPage].pure[ConnectionIO]
+            case Some(asmId) =>
+              val rows = after match {
+                case None    => CommentSql.threadPageFirst(asmId)
+                case Some(c) => CommentSql.threadPageAfter(asmId, c.lastActivityAt, c.id.value)
+              }
+              rows.to[List].map { all =>
+                val page = all.take(CommentPolicy.ThreadPageSize).map(summary)
+                val next =
+                  if (all.size > CommentPolicy.ThreadPageSize)
+                    page.lastOption.map(t => ThreadCursor(t.lastActivityAt, t.id))
+                  else None
+                Some(ThreadPage(page, next))
               }
           }
         read.transact(xa)

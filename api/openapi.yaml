@@ -280,6 +280,31 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /assemblies/{asm}/threads:
+    get:
+      operationId: listThreads
+      summary: Visible threads anchored on the assembly, newest activity first
+      description: >-
+        50 threads per page, ordered by last activity then id, both descending. `next_cursor` is present
+        when more threads follow; pass it as `cursor` for the next page. A thread that gets a reply while
+        a reader is paging moves to the front, so that reader can miss it on later pages.
+      tags: [comments]
+      x-jvm-package: comments
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AssemblyId"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of threads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /threads/{id}:
     get:
       operationId: getThread
@@ -445,6 +470,14 @@ components:
       schema:
         type: string
         format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the previous page. Opaque.
+      schema:
+        type: string
+        maxLength: 128
   responses:
     BadRequest:
       description: The request is malformed or breaks a validation rule.
@@ -676,6 +709,20 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/MarkerBin"
+    ThreadPage:
+      type: object
+      additionalProperties: false
+      required: [threads]
+      properties:
+        threads:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ThreadSummary"
+        next_cursor:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,128}$'
+          description: Absent on the last page.
     MarkerBin:
       type: object
       additionalProperties: false

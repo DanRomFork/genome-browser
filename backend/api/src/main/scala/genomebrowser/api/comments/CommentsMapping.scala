@@ -1,6 +1,7 @@
 package genomebrowser.api.comments
 
 import genomebrowser.api.generated.definitions as gen
+import genomebrowser.db.comments.ThreadPage
 import genomebrowser.domain.comments.*
 
 import java.time.{Instant, OffsetDateTime, ZoneOffset}
@@ -47,6 +48,9 @@ object CommentsMapping {
       author = author(t.author),
       featureLabel = t.featureLabel
     )
+
+  def threadPage(p: ThreadPage): gen.ThreadPage =
+    gen.ThreadPage(p.threads.map(threadSummary).toVector, p.next.map(_.encode))
 
   def markerBin(b: MarkerBin): gen.MarkerBin = gen.MarkerBin(b.span.start, b.span.end, b.count)
 

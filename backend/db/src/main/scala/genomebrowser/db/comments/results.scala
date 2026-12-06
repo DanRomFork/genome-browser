@@ -1,6 +1,6 @@
 package genomebrowser.db.comments
 
-import genomebrowser.domain.comments.{CommentView, MarkerBin, ThreadDetail, ThreadStatus, ThreadSummary}
+import genomebrowser.domain.comments.{CommentView, MarkerBin, ThreadCursor, ThreadDetail, ThreadStatus, ThreadSummary}
 
 sealed trait CreateThreadResult
 object CreateThreadResult {
@@ -47,6 +47,8 @@ object MarkersResult {
   case object UnknownAssembly extends MarkersResult
   case object UnknownSequence extends MarkersResult
 }
+
+final case class ThreadPage(threads: List[ThreadSummary], next: Option[ThreadCursor])
 
 sealed trait HideCommentResult
 object HideCommentResult {

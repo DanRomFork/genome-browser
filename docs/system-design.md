@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.16 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.17 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.17:**
+- B4.9: the thread list as built (§4.3, §5.1): cursor paging and its order, the 400 and 404 rules, and the trade-off when a thread moves to the front while someone pages.
 
 **Changes in v0.16:**
 - B4.7: CLI `comment hide` (§6.6, satisfies FR12) and `seed-e2e` as built: exit codes, the `E2E_SEED` guard, the JSON output, and the lock order for hide.
@@ -257,7 +260,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 | DELETE | `/comments/{cid}` | Author deletes own comment (status → `deleted`). 204, and 204 again when repeated; 403 for another user's comment; 404 for an unknown id; 401 without a session |
 | PATCH | `/comments/{cid}` | Author edits own comment: `{body, expected_revision}`; 409 if the revision is stale (D28) |
 | GET | `/comments/{cid}/revisions` | Edit history of a comment (D28) |
-| GET | `/assemblies/{asm}/threads?cursor=` | Thread list for one assembly, newest activity first, paginated |
+| GET | `/assemblies/{asm}/threads?cursor=` | Public read. Visible threads whose current anchor is on the assembly, newest activity first (`last_activity_at`, ties by id), 50 per page. Each item is `ThreadSummary`. `cursor` is opaque (last activity and id); `next_cursor` is omitted on the last page. A malformed cursor gets 400 `invalid_request` "Invalid cursor", checked before the assembly lookup; 404 for an unknown assembly. A thread replied to while someone pages moves to the front, so that reader won't see it on a later page |
 
 **Accounts**
 
@@ -342,6 +345,7 @@ LIMIT 501                                  -- one more than the cap: more means 
 - `thread_visible` replaces `t.status = 'visible'`: the filter reads a column on the anchor, so the index can cover it without a join (D34).
 - PostgreSQL integer ranges are stored as `[start, end)`, which matches our coordinates exactly.
 - `int8range` instead of `int4range`: it costs almost nothing and removes any limit on chromosome length.
+- The thread list (`/assemblies/{asm}/threads`) pages by keyset on `(last_activity_at, id)`, served by the partial index `thread_activity`. It filters by assembly through the current anchor, so a small assembly beside a large one scans other assemblies' threads; fine at prototype scale.
 - The bins query uses the same filter and groups by `(greatest(lower(span), $2) - $2) / width`, so each thread falls in the bin of max(start, region start).
 - **Accepted trade-off:** the threads and the bins are two statements under READ COMMITTED, so a thread hidden or deleted between them can leave the bins slightly stale (even summing to fewer than 500).
 

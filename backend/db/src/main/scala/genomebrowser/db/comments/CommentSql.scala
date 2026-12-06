@@ -3,6 +3,7 @@ package genomebrowser.db.comments
 import doobie.*
 import doobie.implicits.*
 import doobie.postgres.implicits.*
+import genomebrowser.domain.comments.CommentPolicy
 
 import java.time.Instant
 import java.util.UUID
@@ -193,9 +194,12 @@ private[db] object CommentSql {
           WHERE t.id = $id
           ORDER BY c.seq""".query[(HeaderRow, Option[CommentRow])]
 
-  // LIMIT 501: one more than the cap tells the caller to switch to bins.
+  // One row more than the cap or page size tells the caller to switch to bins or that a next page exists. A literal,
+  // not a bind parameter, so the limits follow CommentPolicy without changing the statements' parameter lists.
+  private def limitOneOver(n: Int): Fragment = Fragment.const(s"LIMIT ${n + 1}")
+
   def markerThreads(sequenceId: Long, lo: Long, hi: Long): Query0[MarkerRow] =
-    sql"""SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
+    (sql"""SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
                  t.preview, u.status, u.display_name, t.feature_label
           FROM anchor_version a
           JOIN thread t ON t.id = a.thread_id
@@ -203,7 +207,32 @@ private[db] object CommentSql {
           JOIN app_user u ON u.id = t.preview_author_id
           WHERE a.is_current AND a.thread_visible AND a.sequence_id = $sequenceId AND a.span && int8range($lo, $hi)
           ORDER BY lower(a.span), upper(a.span), t.id
-          LIMIT 501""".query[MarkerRow]
+          """ ++ limitOneOver(CommentPolicy.MarkerThreadLimit)).query[MarkerRow]
+
+  // Two statements, not `IS NULL OR`, so the planner can use thread_activity. For a small assembly beside a large
+  // one, the index scan filters out the other assemblies' threads, so a page can cost O(all threads); fine at
+  // prototype scale.
+  def threadPageFirst(assemblyId: Long): Query0[MarkerRow] =
+    (sql"""SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
+                 t.preview, u.status, u.display_name, t.feature_label
+          FROM thread t
+          JOIN anchor_version a ON a.thread_id = t.id AND a.is_current AND a.assembly_id = $assemblyId
+          JOIN sequence s ON s.id = a.sequence_id
+          JOIN app_user u ON u.id = t.preview_author_id
+          WHERE t.status = 'visible'
+          ORDER BY t.last_activity_at DESC, t.id DESC
+          """ ++ limitOneOver(CommentPolicy.ThreadPageSize)).query[MarkerRow]
+
+  def threadPageAfter(assemblyId: Long, at: Instant, id: UUID): Query0[MarkerRow] =
+    (sql"""SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
+                 t.preview, u.status, u.display_name, t.feature_label
+          FROM thread t
+          JOIN anchor_version a ON a.thread_id = t.id AND a.is_current AND a.assembly_id = $assemblyId
+          JOIN sequence s ON s.id = a.sequence_id
+          JOIN app_user u ON u.id = t.preview_author_id
+          WHERE t.status = 'visible' AND (t.last_activity_at, t.id) < ($at::timestamptz, $id::uuid)
+          ORDER BY t.last_activity_at DESC, t.id DESC
+          """ ++ limitOneOver(CommentPolicy.ThreadPageSize)).query[MarkerRow]
 
   def markerBins(sequenceId: Long, lo: Long, hi: Long, width: Long): Query0[(Long, Int)] =
     sql"""SELECT (greatest(lower(a.span), $lo) - $lo) / $width, count(*)::integer
