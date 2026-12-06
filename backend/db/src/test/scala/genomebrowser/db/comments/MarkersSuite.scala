@@ -445,7 +445,14 @@ class MarkersSuite extends DatabaseSuite with IOChecker {
     } yield {
       val text = plan.mkString("\n")
       assert(text.contains("anchor_region"), text)
-      val cond = plan.find(_.contains("Index Cond")).getOrElse(fail(s"no index condition in:\n$text"))
+      // The node's own condition: the Index Cond line right under the anchor_region scan (a leaf node, so it ends
+      // at the next plan node). Other nodes, such as the sequence lookup, have their own Index Cond lines.
+      val cond = plan
+        .dropWhile(!_.contains("anchor_region"))
+        .drop(1)
+        .takeWhile(!_.contains("->"))
+        .find(_.contains("Index Cond"))
+        .getOrElse(fail(s"no index condition under anchor_region in:\n$text"))
       assert(cond.contains("sequence_id"), text)
       assert(cond.contains("span"), text)
     }
