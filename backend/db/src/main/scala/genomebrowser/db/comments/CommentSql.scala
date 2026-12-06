@@ -1,0 +1,151 @@
+package genomebrowser.db.comments
+
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+
+import java.time.Instant
+import java.util.UUID
+
+// Coordinates are bigint parameters, so the gist index on (sequence_id, span) is usable.
+private[db] object CommentSql {
+  final case class SequenceRow(id: Long, name: String, length: Long)
+
+  final case class OriginRow(
+      status: String,
+      createdBy: Long,
+      accession: String,
+      sequence: String,
+      start: Long,
+      end: Long,
+      featureSet: Option[String],
+      featureId: Option[String],
+      featureType: Option[String],
+      featureLabel: Option[String],
+      body: String
+  )
+
+  final case class CountsRow(
+      visible: Int,
+      hidden: Int,
+      firstVisibleBody: Option[String],
+      firstVisibleAuthor: Option[Long]
+  )
+
+  final case class HeaderRow(
+      status: String,
+      accession: String,
+      sequence: String,
+      start: Long,
+      end: Long,
+      featureSet: Option[String],
+      featureId: Option[String],
+      featureType: Option[String],
+      featureLabel: Option[String],
+      commentCount: Int,
+      createdAt: Instant,
+      lastActivityAt: Instant
+  )
+
+  final case class CommentRow(
+      id: UUID,
+      authorId: Long,
+      authorStatus: String,
+      authorName: Option[String],
+      body: String,
+      status: String,
+      createdAt: Instant
+  )
+
+  // Lock order: app_user row, then thread row, then comment rows. NO KEY UPDATE still lets other users' FK checks through.
+  def lockActiveUser(userId: Long): Query0[Long] =
+    sql"SELECT id FROM app_user WHERE id = $userId AND status = 'active' FOR NO KEY UPDATE".query[Long]
+
+  def assemblyId(accession: String): Query0[Long] =
+    sql"SELECT id FROM assembly WHERE accession = $accession".query[Long]
+
+  // The canonical name wins over an alias that happens to equal it.
+  def resolveSequence(assemblyId: Long, name: String): Query0[SequenceRow] =
+    sql"""SELECT id, name, length FROM sequence
+          WHERE assembly_id = $assemblyId AND (name = $name OR $name = ANY (aliases))
+          ORDER BY (name = $name) DESC LIMIT 1""".query[SequenceRow]
+
+  def annotationSetId(assemblyId: Long, slug: String): Query0[Long] =
+    sql"SELECT id FROM annotation_set WHERE assembly_id = $assemblyId AND slug = $slug".query[Long]
+
+  // The thread as created: its original anchor and its opening comment.
+  def threadOrigin(id: UUID): Query0[OriginRow] =
+    sql"""SELECT t.status, t.created_by, asm.accession, s.name, lower(a.span), upper(a.span),
+                 aset.slug, t.feature_id, t.feature_type, t.feature_label,
+                 (SELECT c.body FROM comment c WHERE c.thread_id = t.id ORDER BY c.seq LIMIT 1)
+          FROM thread t
+          JOIN anchor_version a ON a.thread_id = t.id AND a.method = 'original'
+          JOIN assembly asm ON asm.id = a.assembly_id
+          JOIN sequence s ON s.id = a.sequence_id
+          LEFT JOIN annotation_set aset ON aset.id = t.feature_set_id
+          WHERE t.id = $id""".query[OriginRow]
+
+  def insertThread(
+      id: UUID,
+      createdBy: Long,
+      now: Instant,
+      preview: String,
+      featureSetId: Option[Long],
+      featureId: Option[String],
+      featureType: Option[String],
+      featureLabel: Option[String]
+  ): Update0 =
+    sql"""INSERT INTO thread (id, created_by, created_at, last_activity_at, status, comment_count, preview,
+                              preview_author_id, feature_set_id, feature_id, feature_type, feature_label)
+          VALUES ($id, $createdBy, $now, $now, 'visible', 1, $preview, $createdBy,
+                  $featureSetId, $featureId, $featureType, $featureLabel)
+          ON CONFLICT (id) DO NOTHING""".update
+
+  def insertAnchor(threadId: UUID, assemblyId: Long, sequenceId: Long, start: Long, end: Long, now: Instant): Update0 =
+    sql"""INSERT INTO anchor_version (thread_id, assembly_id, sequence_id, span, method, created_at, is_current, thread_visible)
+          VALUES ($threadId, $assemblyId, $sequenceId, int8range($start, $end), 'original', $now, true, true)""".update
+
+  def insertComment(id: UUID, threadId: UUID, authorId: Long, body: String, now: Instant): Update0 =
+    sql"""INSERT INTO comment (id, thread_id, author_id, body, status, created_at)
+          VALUES ($id, $threadId, $authorId, $body, 'visible', $now)
+          ON CONFLICT (id) DO NOTHING""".update
+
+  def threadCounts(threadId: UUID): Query0[CountsRow] =
+    sql"""SELECT count(*) FILTER (WHERE c.status = 'visible')::integer,
+                 count(*) FILTER (WHERE c.status = 'hidden')::integer,
+                 (SELECT v.body FROM comment v WHERE v.thread_id = $threadId AND v.status = 'visible' ORDER BY v.seq LIMIT 1),
+                 (SELECT v.author_id FROM comment v WHERE v.thread_id = $threadId AND v.status = 'visible' ORDER BY v.seq LIMIT 1)
+          FROM comment c WHERE c.thread_id = $threadId""".query[CountsRow]
+
+  // The activity time only moves forward, and only when a time is given (a new comment).
+  def updateThreadDerived(
+      threadId: UUID,
+      status: String,
+      count: Int,
+      preview: Option[String],
+      previewAuthor: Option[Long],
+      activityAt: Option[Instant]
+  ): Update0 =
+    sql"""UPDATE thread SET status = $status, comment_count = $count, preview = $preview,
+                 preview_author_id = $previewAuthor,
+                 last_activity_at = GREATEST(last_activity_at, COALESCE($activityAt::timestamptz, last_activity_at))
+          WHERE id = $threadId""".update
+
+  // Header and comments in one statement, so both come from one snapshot. The header uses the current anchor on the
+  // assembly the thread was created on. A thread without comments yields one row with no comment.
+  def threadRows(id: UUID): Query0[(HeaderRow, Option[CommentRow])] =
+    sql"""SELECT t.status, asm.accession, s.name, lower(a.span), upper(a.span),
+                 aset.slug, t.feature_id, t.feature_type, t.feature_label,
+                 t.comment_count, t.created_at, t.last_activity_at,
+                 c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.created_at
+          FROM thread t
+          JOIN anchor_version o ON o.thread_id = t.id AND o.method = 'original'
+          JOIN anchor_version a ON a.thread_id = t.id AND a.assembly_id = o.assembly_id AND a.is_current
+          JOIN assembly asm ON asm.id = a.assembly_id
+          JOIN sequence s ON s.id = a.sequence_id
+          LEFT JOIN annotation_set aset ON aset.id = t.feature_set_id
+          LEFT JOIN comment c ON c.thread_id = t.id
+          LEFT JOIN app_user u ON u.id = c.author_id
+          WHERE t.id = $id
+          ORDER BY c.seq""".query[(HeaderRow, Option[CommentRow])]
+}
