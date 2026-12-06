@@ -11,6 +11,7 @@ import genomebrowser.db.accounts.{
   Argon2Params,
   Argon2PasswordHasher,
   ChangePasswordResult,
+  DeleteAccountResult,
   LoginResult,
   ResetPasswordResult,
   SessionService,
@@ -43,6 +44,8 @@ object TestApp {
       IO.pure(ChangePasswordResult.WrongPassword)
     override def resetPassword(token: SecretToken, next: NewPassword): IO[ResetPasswordResult] =
       IO.pure(ResetPasswordResult.InvalidToken)
+    override def deleteAccount(who: AuthenticatedUser, password: String): IO[DeleteAccountResult] =
+      IO.pure(DeleteAccountResult.WrongPassword)
   }
 
   def httpApp(

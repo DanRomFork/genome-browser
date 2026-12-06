@@ -9,6 +9,7 @@ import genomebrowser.api.generated.accounts.AccountsHandler
 import genomebrowser.api.generated.accounts.AccountsResource.{
   AuthError,
   ChangePasswordResponse,
+  DeleteMeResponse,
   GetMeResponse,
   LogInResponse,
   LogOutResponse,
@@ -17,6 +18,7 @@ import genomebrowser.api.generated.accounts.AccountsResource.{
 }
 import genomebrowser.api.generated.definitions.{
   ChangePasswordRequest,
+  DeleteAccountRequest,
   ErrorCode,
   LoginRequest,
   PasswordResetRequest,
@@ -25,6 +27,7 @@ import genomebrowser.api.generated.definitions.{
 import genomebrowser.db.accounts.{
   AccountService,
   ChangePasswordResult,
+  DeleteAccountResult,
   LoginResult,
   ResetPasswordResult,
   SessionService,
@@ -108,6 +111,29 @@ final class AccountsHandlerImpl[F[_]: Monad](
                   retryAfter.toString
                 )
             }
+        }
+    }
+
+  override def deleteMe(respond: DeleteMeResponse.type)(
+      authContext: Either[AuthError, AuthenticatedUser],
+      body: DeleteAccountRequest
+  ): F[DeleteMeResponse] =
+    authContext match {
+      case Left(_) =>
+        (respond.Unauthorized(ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in")): DeleteMeResponse)
+          .pure[F]
+      case Right(au) =>
+        accounts.deleteAccount(au, body.password).map {
+          case DeleteAccountResult.Deleted     => respond.NoContent(cookies.clear)
+          case DeleteAccountResult.NotSignedIn =>
+            respond.Unauthorized(ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in"))
+          case DeleteAccountResult.WrongPassword =>
+            respond.Forbidden(ApiErrors.body(ErrorCode.members.Forbidden, "Current password is incorrect"))
+          case DeleteAccountResult.RateLimited(retryAfter) =>
+            respond.TooManyRequests(
+              ApiErrors.body(ErrorCode.members.RateLimited, "Too many failed sign-in attempts; try again later"),
+              retryAfter.toString
+            )
         }
     }
 

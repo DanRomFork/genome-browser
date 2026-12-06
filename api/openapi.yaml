@@ -159,6 +159,37 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    delete:
+      operationId: deleteMe
+      summary: Delete the account after confirming the password; every session ends
+      description: Anonymises the account. The password counts toward the sign-in limit like a failed login.
+      tags: [accounts]
+      x-jvm-package: accounts
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+      responses:
+        "204":
+          description: Account deleted; the cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: Expires the `gb_session` cookie.
+              required: true
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /me/password:
     post:
       operationId: changePassword
@@ -318,6 +349,14 @@ components:
           type: string
           maxLength: 1024
           description: 12 to 256 characters (Unicode NFKC).
+    DeleteAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          maxLength: 1024
     PasswordResetRequest:
       type: object
       additionalProperties: false

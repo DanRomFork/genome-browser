@@ -22,6 +22,11 @@ trait AccountService[F[_]] {
 
   /** Single-use token; ends every session of the user. */
   def resetPassword(token: SecretToken, next: NewPassword): F[ResetPasswordResult]
+
+  /** Needs the current password (a wrong one counts toward the login limit). Anonymises the user and removes their
+    * sessions, resets, invites and login failures.
+    */
+  def deleteAccount(who: AuthenticatedUser, password: String): F[DeleteAccountResult]
 }
 
 object AccountService {
@@ -113,6 +118,51 @@ object AccountService {
                                       .deleteUnusedResets(row.id)
                                       .run
                                       .as(ChangePasswordResult.Changed: ChangePasswordResult)
+                              }
+                          }
+                      ).transact(xa)
+                    }
+                }
+              }
+        }
+      }
+
+      override def deleteAccount(who: AuthenticatedUser, password: String): F[DeleteAccountResult] = {
+        val key = who.user.email.value
+        now.flatMap(at => recordAttempt(key, at, countUnknown = false).transact(xa)).flatMap {
+          case Left(retryAfter) => (DeleteAccountResult.RateLimited(retryAfter): DeleteAccountResult).pure[F]
+          case Right(None)      => (DeleteAccountResult.NotSignedIn: DeleteAccountResult).pure[F]
+          case Right(Some(row)) =>
+            val stored = row.passwordHash.flatMap(PasswordHash.from)
+            stored
+              .liftTo[F](new IllegalStateException(s"Stored user ${row.id} has an invalid password hash"))
+              .flatMap { hash =>
+                val verified = Password.attempt(password).traverse(hasher.verify(_, hash)).map(_.contains(true))
+                verified.flatMap {
+                  case false => (DeleteAccountResult.WrongPassword: DeleteAccountResult).pure[F]
+                  case true  =>
+                    now.flatMap { at =>
+                      (
+                        // Lock order: login key, user row, then the rest.
+                        AccountSql.lockLoginKey(key).unique *>
+                          AccountSql.lockActiveUserHash(row.id).option.flatMap {
+                            case None | Some(None) =>
+                              (DeleteAccountResult.NotSignedIn: DeleteAccountResult).pure[ConnectionIO]
+                            case Some(Some(storedNow)) =>
+                              AccountSql.sessionExists(who.session.unsafeArray, row.id).unique.flatMap {
+                                case false =>
+                                  (DeleteAccountResult.NotSignedIn: DeleteAccountResult).pure[ConnectionIO]
+                                case true if storedNow != hash.value =>
+                                  (DeleteAccountResult.WrongPassword: DeleteAccountResult).pure[ConnectionIO]
+                                case true =>
+                                  AccountSql.deleteSessionsOf(row.id).run *>
+                                    AccountSql.deleteResetsOf(row.id).run *>
+                                    AccountSql.deleteInvitesFor(row.id, key).run *>
+                                    AccountSql.clearLoginFailures(key).run *>
+                                    AccountSql
+                                      .anonymiseUser(row.id, at)
+                                      .run
+                                      .as(DeleteAccountResult.Deleted: DeleteAccountResult)
                               }
                           }
                       ).transact(xa)

@@ -27,6 +27,14 @@ object ChangePasswordResult {
   final case class RateLimited(retryAfterSeconds: Long) extends ChangePasswordResult
 }
 
+sealed trait DeleteAccountResult
+object DeleteAccountResult {
+  case object Deleted extends DeleteAccountResult
+  case object WrongPassword extends DeleteAccountResult
+  case object NotSignedIn extends DeleteAccountResult
+  final case class RateLimited(retryAfterSeconds: Long) extends DeleteAccountResult
+}
+
 sealed trait ResetPasswordResult
 object ResetPasswordResult {
   case object Reset extends ResetPasswordResult

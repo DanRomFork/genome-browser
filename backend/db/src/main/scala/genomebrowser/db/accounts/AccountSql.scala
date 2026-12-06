@@ -55,6 +55,15 @@ private[db] object AccountSql {
   def updatePasswordHash(userId: Long, newHash: String): Update0 =
     sql"UPDATE app_user SET password_hash = $newHash WHERE id = $userId AND status = 'active'".update
 
+  // Invites the user redeemed, and any still addressed to the email (a later sign-up must start from a new invite).
+  def deleteInvitesFor(userId: Long, email: String): Update0 =
+    sql"DELETE FROM invite WHERE used_by = $userId OR email = $email".update
+
+  // Keeps id, created_at and the terms record; the V2 trigger makes the row final afterwards.
+  def anonymiseUser(userId: Long, now: Instant): Update0 =
+    sql"""UPDATE app_user SET email = NULL, display_name = NULL, password_hash = NULL, status = 'deleted', deleted_at = $now
+          WHERE id = $userId AND status = 'active'""".update
+
   def emailInUse(email: String): Query0[Boolean] =
     sql"SELECT EXISTS (SELECT 1 FROM app_user WHERE email = $email)".query[Boolean]
 
@@ -90,6 +99,9 @@ private[db] object AccountSql {
   // password resets
   def deleteUnusedResets(userId: Long): Update0 =
     sql"DELETE FROM password_reset WHERE user_id = $userId AND used_at IS NULL".update
+
+  def deleteResetsOf(userId: Long): Update0 =
+    sql"DELETE FROM password_reset WHERE user_id = $userId".update
 
   final case class ResetRow(id: Long, userId: Long, email: Option[String], expiresAt: Instant, usedAt: Option[Instant])
 

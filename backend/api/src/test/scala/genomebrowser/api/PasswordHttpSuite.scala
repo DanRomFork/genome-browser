@@ -182,6 +182,8 @@ class PasswordHttpSuite extends DatabaseSuite {
         IO.pure(ChangePasswordResult.NotSignedIn)
       def resetPassword(token: SecretToken, next: NewPassword): IO[ResetPasswordResult] =
         IO.pure(ResetPasswordResult.InvalidToken)
+      def deleteAccount(who: AuthenticatedUser, password: String): IO[DeleteAccountResult] =
+        IO.pure(DeleteAccountResult.NotSignedIn)
     }
     val app = ContractValidator.validating(
       TestApp.httpApp(
