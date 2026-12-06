@@ -3,7 +3,7 @@ package genomebrowser.api.contract
 import cats.effect.IO
 import com.atlassian.oai.validator.OpenApiInteractionValidator
 import com.atlassian.oai.validator.model.{Request as VRequest, SimpleRequest, SimpleResponse}
-import com.atlassian.oai.validator.report.ValidationReport
+import com.atlassian.oai.validator.report.{LevelResolver, ValidationReport}
 import fs2.Chunk
 import org.http4s.{HttpApp, Request, Response}
 
@@ -13,7 +13,21 @@ import scala.jdk.CollectionConverters.*
 object ContractValidator {
   private lazy val validator: OpenApiInteractionValidator = {
     val src = Source.fromResource("openapi.yaml")("UTF-8")
-    try OpenApiInteractionValidator.createForInlineApiSpecification(src.mkString).build()
+    try
+      OpenApiInteractionValidator
+        .createForInlineApiSpecification(src.mkString)
+        // withLevelResolver replaces the library default, which ignores unexpected query parameters; keep that.
+        // 401 tests deliberately omit the session cookie, which the library reports as a missing security
+        // parameter; ignore only that. Every other security check, and all other request and response
+        // validation, still applies.
+        .withLevelResolver(
+          LevelResolver
+            .create()
+            .withLevel("validation.request.parameter.query.unexpected", ValidationReport.Level.IGNORE)
+            .withLevel("validation.request.security.missing", ValidationReport.Level.IGNORE)
+            .build()
+        )
+        .build()
     finally src.close()
   }
 

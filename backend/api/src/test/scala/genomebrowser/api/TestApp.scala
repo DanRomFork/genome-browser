@@ -1,0 +1,98 @@
+package genomebrowser.api
+
+import cats.effect.{IO, Ref}
+import doobie.Transactor
+import genomebrowser.api.auth.{Authenticator, SessionCookies}
+import genomebrowser.api.handlers.{AccountsHandlerImpl, CatalogHandlerImpl, HealthHandlerImpl}
+import genomebrowser.db.HealthCheck
+import genomebrowser.db.accounts.{
+  AccountService,
+  AdminAccounts,
+  Argon2Params,
+  Argon2PasswordHasher,
+  LoginResult,
+  SessionService,
+  SignUpResult
+}
+import genomebrowser.db.catalog.CatalogRepository
+import genomebrowser.domain.accounts.*
+import org.http4s.HttpApp
+import org.typelevel.log4cats.LoggerFactory
+import org.typelevel.log4cats.noop.NoOpFactory
+
+import java.time.Instant
+
+/** Shared wiring for api tests; keeps the suites independent of the handler and middleware signatures. */
+object TestApp {
+  val Origin = "https://localhost"
+  val DefaultAuth: AuthConfig = AuthConfig(cookieSecure = true, allowedOrigins = Set(Origin))
+
+  private implicit val loggerFactory: LoggerFactory[IO] = NoOpFactory[IO]
+
+  /** Account services for suites that do not exercise accounts: nobody can sign in. */
+  val noSessions: SessionService[IO] = new SessionService[IO] {
+    override def authenticate(token: SecretToken): IO[Option[AuthenticatedUser]] = IO.pure(None)
+    override def end(session: TokenHash): IO[Unit] = IO.unit
+  }
+  val noAccounts: AccountService[IO] = new AccountService[IO] {
+    override def signUp(account: NewAccount): IO[SignUpResult] = IO.pure(SignUpResult.InvalidInvite)
+    override def logIn(email: String, password: String): IO[LoginResult] = IO.pure(LoginResult.InvalidCredentials)
+  }
+
+  def httpApp(
+      health: HealthHandlerImpl[IO],
+      catalog: CatalogRepository[IO],
+      accounts: AccountService[IO] = noAccounts,
+      sessions: SessionService[IO] = noSessions,
+      auth: AuthConfig = DefaultAuth
+  ): HttpApp[IO] =
+    ApiServer.httpApp[IO](
+      ApiRoutes.Handlers(
+        health,
+        new CatalogHandlerImpl[IO](catalog),
+        new AccountsHandlerImpl[IO](accounts, sessions, new SessionCookies(auth.cookieSecure))
+      ),
+      new Authenticator[IO](sessions),
+      auth
+    )
+
+  def health(check: HealthCheck[IO]): HealthHandlerImpl[IO] =
+    new HealthHandlerImpl[IO](check, NoOpFactory[IO].getLoggerFromName("health"))
+
+  def health(check: HealthCheck[IO], log: org.typelevel.log4cats.Logger[IO]): HealthHandlerImpl[IO] =
+    new HealthHandlerImpl[IO](check, log)
+
+  /** The accounts stack over a real database, a controllable clock and a (counting-capable) fast hasher. */
+  final case class Accounts(
+      app: HttpApp[IO],
+      accounts: AccountService[IO],
+      sessions: SessionService[IO],
+      admin: AdminAccounts[IO],
+      clock: Ref[IO, Instant]
+  )
+
+  def withAccounts(
+      xa: Transactor[IO],
+      start: Instant,
+      auth: AuthConfig = DefaultAuth,
+      decorate: PasswordHasher[IO] => PasswordHasher[IO] = identity
+  ): IO[Accounts] =
+    for {
+      clock <- Ref.of[IO, Instant](start)
+      hasher <- Argon2PasswordHasher.create[IO](Argon2Params.Fast).map(decorate)
+      accounts <- AccountService.database[IO](xa, hasher, clock.get)
+      sessions = SessionService.database[IO](xa, clock.get)
+    } yield Accounts(
+      httpApp(
+        health(HealthCheck.database(xa)),
+        CatalogRepository.database(xa),
+        accounts,
+        sessions,
+        auth
+      ),
+      accounts,
+      sessions,
+      AdminAccounts.database[IO](xa, clock.get),
+      clock
+    )
+}

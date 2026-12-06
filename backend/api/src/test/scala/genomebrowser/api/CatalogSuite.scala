@@ -3,7 +3,6 @@ package genomebrowser.api
 import cats.effect.IO
 import doobie.Transactor
 import genomebrowser.api.contract.ContractValidator
-import genomebrowser.api.handlers.{CatalogHandlerImpl, HealthHandlerImpl}
 import genomebrowser.db.HealthCheck
 import genomebrowser.db.catalog.{CatalogRegistrar, CatalogRepository, RegistrationResult}
 import genomebrowser.domain.catalog.*
@@ -12,24 +11,15 @@ import io.circe.Json
 import io.circe.syntax.*
 import org.http4s.circe.*
 import org.http4s.{HttpApp, Method, Request, Status, Uri}
-import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.log4cats.noop.NoOpFactory
 
 import java.time.OffsetDateTime
 
 class CatalogSuite extends DatabaseSuite {
-  private implicit val loggerFactory: LoggerFactory[IO] = NoOpFactory[IO]
-
   private def ok[A](e: Either[CatalogError, A]): A = e.fold(x => fail(x.message), identity)
 
   private def app(xa: Transactor[IO]): HttpApp[IO] =
     ContractValidator.validating(
-      ApiServer.httpApp[IO](
-        ApiRoutes.Handlers(
-          new HealthHandlerImpl[IO](HealthCheck.database(xa), NoOpFactory[IO].getLoggerFromName("health")),
-          new CatalogHandlerImpl[IO](CatalogRepository.database(xa))
-        )
-      )
+      TestApp.httpApp(TestApp.health(HealthCheck.database(xa)), CatalogRepository.database(xa))
     )
 
   private def register(xa: Transactor[IO], r: AssemblyRegistration): IO[Unit] =

@@ -1,0 +1,80 @@
+package genomebrowser.db.accounts
+
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+
+import java.time.Instant
+
+private[db] object AccountSql {
+  // The personal columns are nullable (deleted users); the queries filter them out, but the types still say so.
+  final case class LoginRow(
+      id: Long,
+      email: Option[String],
+      displayName: Option[String],
+      passwordHash: Option[String],
+      createdAt: Instant
+  )
+  final case class InviteRow(id: Long, email: String, expiresAt: Instant, usedAt: Option[Instant])
+  final case class SessionRow(
+      userId: Long,
+      email: Option[String],
+      displayName: Option[String],
+      createdAt: Instant,
+      lastUsedAt: Instant
+  )
+
+  // users
+  def insertUser(
+      email: String,
+      displayName: String,
+      passwordHash: String,
+      termsVersion: String,
+      now: Instant
+  ): Update0 =
+    sql"""INSERT INTO app_user (email, display_name, password_hash, status, terms_version, terms_accepted_at, created_at)
+          VALUES ($email, $displayName, $passwordHash, 'active', $termsVersion, $now, $now)""".update
+
+  def activeUserByEmail(email: String): Query0[LoginRow] =
+    sql"""SELECT id, email, display_name, password_hash, created_at FROM app_user
+          WHERE email = $email AND status = 'active'""".query[LoginRow]
+
+  def emailInUse(email: String): Query0[Boolean] =
+    sql"SELECT EXISTS (SELECT 1 FROM app_user WHERE email = $email)".query[Boolean]
+
+  // Conditional on the hash that was verified, so a concurrent password change is never overwritten.
+  def rehashPassword(userId: Long, expectedOld: String, newHash: String): Update0 =
+    sql"""UPDATE app_user SET password_hash = $newHash
+          WHERE id = $userId AND status = 'active' AND password_hash = $expectedOld""".update
+
+  // invites
+  def insertInvite(tokenHash: Array[Byte], email: String, now: Instant, expiresAt: Instant): Update0 =
+    sql"INSERT INTO invite (token_hash, email, created_at, expires_at) VALUES ($tokenHash, $email, $now, $expiresAt)".update
+
+  def lockInvite(tokenHash: Array[Byte]): Query0[InviteRow] =
+    sql"SELECT id, email, expires_at, used_at FROM invite WHERE token_hash = $tokenHash FOR UPDATE".query[InviteRow]
+
+  def markInviteUsed(inviteId: Long, now: Instant, userId: Long): Update0 =
+    sql"UPDATE invite SET used_at = $now, used_by = $userId WHERE id = $inviteId".update
+
+  // sessions
+  // Written as INSERT ... SELECT so that a user deleted meanwhile gets no session (0 rows).
+  def insertSession(idHash: Array[Byte], userId: Long, now: Instant, expiresAt: Instant): Update0 =
+    sql"""INSERT INTO session (id_hash, user_id, created_at, last_used_at, expires_at)
+          SELECT $idHash::bytea, id, $now::timestamptz, $now::timestamptz, $expiresAt::timestamptz
+          FROM app_user WHERE id = $userId AND status = 'active'""".update
+
+  def sessionUser(idHash: Array[Byte], now: Instant): Query0[SessionRow] =
+    sql"""SELECT u.id, u.email, u.display_name, u.created_at, s.last_used_at
+          FROM session s JOIN app_user u ON u.id = s.user_id
+          WHERE s.id_hash = $idHash AND s.expires_at > $now AND u.status = 'active'""".query[SessionRow]
+
+  def touchSession(idHash: Array[Byte], now: Instant, expiresAt: Instant): Update0 =
+    sql"UPDATE session SET last_used_at = $now, expires_at = $expiresAt WHERE id_hash = $idHash".update
+
+  def deleteSession(idHash: Array[Byte]): Update0 =
+    sql"DELETE FROM session WHERE id_hash = $idHash".update
+
+  def deleteExpiredSessions(now: Instant): Update0 =
+    sql"DELETE FROM session WHERE expires_at <= $now".update
+}

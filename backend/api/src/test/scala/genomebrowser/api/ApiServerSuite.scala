@@ -23,7 +23,7 @@ class ApiServerSuite extends CatsEffectSuite {
     DbConfig(database().jdbcUrl, database().username, password, 2)
 
   test("app starts against the database and serves health with a request id") {
-    ApiServer.app[IO](cfg()).use { app =>
+    ApiServer.app[IO](cfg(), TestApp.DefaultAuth).use { app =>
       app.run(Request[IO](Method.GET, Uri.unsafeFromString("/api/v1/health"))).map { r =>
         assertEquals(r.status, Status.Ok)
         assert(r.headers.get(RequestIds.HeaderName).isDefined)
@@ -33,14 +33,14 @@ class ApiServerSuite extends CatsEffectSuite {
 
   test("unknown path through the full app gives a 404") {
     ApiServer
-      .app[IO](cfg())
+      .app[IO](cfg(), TestApp.DefaultAuth)
       .use(
         _.run(Request[IO](Method.GET, Uri.unsafeFromString("/nope"))).map(r => assertEquals(r.status, Status.NotFound))
       )
   }
 
   test("wrong password fails acquisition with an authentication error") {
-    ApiServer.app[IO](cfg("definitely-wrong")).use_.attempt.timeout(15.seconds).map {
+    ApiServer.app[IO](cfg("definitely-wrong"), TestApp.DefaultAuth).use_.attempt.timeout(15.seconds).map {
       case Left(e) =>
         val chain = Iterator
           .iterate(Option[Throwable](e))(_.flatMap(t => Option(t.getCause)))
@@ -60,7 +60,7 @@ class ApiServerSuite extends CatsEffectSuite {
 
   test("server on an ephemeral port answers over HTTP") {
     import com.comcast.ip4s.*
-    val ac = AppConfig(ServerConfig(host"127.0.0.1", port"0"), cfg())
+    val ac = AppConfig(ServerConfig(host"127.0.0.1", port"0"), cfg(), TestApp.DefaultAuth)
     ApiServer.server[IO](ac).use { s =>
       IO.blocking {
         val client = java.net.http.HttpClient.newHttpClient()

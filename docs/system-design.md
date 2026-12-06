@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.8 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.9 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.9:**
+- Session auth as built in B3.2a (§4.1, §4.2): cookie attributes, the Origin rule, `COOKIE_SECURE` and `ALLOWED_ORIGINS`, and guardrail's `Simple` auth mode (D33).
 
 **Changes in v0.8:**
 - The account tables (§5) match the B3.1 migration. `app_user` has only `active` and `deleted` (no `role`, `lab` or `banned`; v2), emails are lowercase ASCII `text` rather than `citext`, and deletion is irreversible.
@@ -188,8 +191,12 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 
 ### 4.1 Authentication
 
-- Session cookie `gb_session`: random ID, stored hashed in the `session` table; `HttpOnly`, `Secure`, `SameSite=Lax`. Sessions expire after 30 days without use. Logging out, deleting the account or (v2) banning deletes the sessions at once.
-- Writes also require the `Origin` header to match the site (CSRF protection on top of `SameSite`).
+- Session cookie `gb_session=<token>`. The token is 32 random bytes, base64url (43 characters); the `session` table stores only its SHA-256 digest. Attributes: `Path=/api` (keeps it off `/data`), `Max-Age=34560000` (400 days, Chrome's cap, so the server's idle expiry decides), `SameSite=Lax`, `HttpOnly`, and `Secure` unless `COOKIE_SECURE=false`.
+- Clearing the cookie (logout, account deletion) sends `Max-Age=0` with an epoch `Expires`. Browsers honour `Max-Age` over `Expires`, so an `Expires`-only clear would leave the cookie in place.
+- Sessions expire after 30 days without use. Expiry and `last_used_at` are written at most once an hour per session. Logging out deletes that session at once; deleting the account or (v2) banning deletes all of the user's sessions.
+- A successful login rehashes the password if its hash uses outdated Argon2 parameters. The update applies only if the stored hash is still the one that was checked.
+- Writes (POST, PUT, PATCH, DELETE) need exactly one `Origin` header that exactly matches an entry in `ALLOWED_ORIGINS`. This is checked before routing and before any database access; otherwise the response is 403 `forbidden`. This is CSRF protection on top of `SameSite`, and it also covers login. Browsers send `Origin` on these requests; other clients must add it.
+- Environment: `COOKIE_SECURE` (default `true`) and `ALLOWED_ORIGINS` (comma-separated; the API defaults to `https://localhost`). Compose defaults `ALLOWED_ORIGINS` to `http://localhost:${API_PORT}`, so a write sent to `127.0.0.1` gets 403. Set both in `deploy/.env` (see `.env.example`).
 - Passwords hashed with Argon2id, m = 19456 KiB, t = 2, p = 1 (the OWASP baseline). Minimum 12 and maximum 256 code points after NFKC normalisation; no composition rules.
 
 ### 4.2 Conventions
@@ -200,9 +207,10 @@ REST over HTTPS, JSON, prefix `/api/v1`. **Coordinates in the API are 0-based, h
 - **Timestamps.** ISO 8601 in UTC.
 - **Request IDs.** Every response carries an `X-Request-ID` header, set by middleware (B0.6) rather than declared per operation in the spec, and the request log line for each request includes it. Logs only; no metrics stack.
 - **Shared OpenAPI components.** A component (schema, parameter, response, security scheme) is added together with the first operation that uses it, because the lint rejects unused components. Every operation states `security` explicitly (`[]` for public ones such as `/health`). Fixed shapes for later:
-  - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`.
+  - `securitySchemes.sessionCookie`: apiKey in cookie `gb_session` (B3.2). Required auth `security: [{sessionCookie: []}]`; optional auth `[{}, {sessionCookie: []}]`. Guardrail runs it with `authImplementation = Simple` (D33).
   - `parameters`: `AssemblyId` (path `asm`, the assembly accession, B2.4); `Cursor` (query `cursor`, opaque, B4.9).
-  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized`, `Forbidden`, `Conflict`, `Gone` and `TooManyRequests` with a `Retry-After` header (B3.2).
+  - `responses` (ApiError body): `NotFound` (B2.4); `BadRequest`, `Unauthorized` and `Forbidden` (B3.2a); `Conflict` (B3.2b); `TooManyRequests` with a `Retry-After` header (B3.2c); `Gone` (B4.3, its first operation).
+  - Response headers such as `Set-Cookie` and `Retry-After` are declared inline with `required: true`. Guardrail drops `required` on a `$ref` to `components/headers`, which would make the generated field optional.
 
 ### 4.3 Endpoints
 
@@ -527,6 +535,7 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 | D30 | The thread panel is our own React side panel next to the view, fed by a store the menu handlers write to, not JBrowse's `ModalWidget` | The JBrowse modal widget (the 4.3.0 default for widgets) | The modal covers the view and its markers, and our own DOM is simpler to test with Testing Library and Playwright. Spike evidence: `docs/spike-results.md` section 4 |
 | D31 | Import layout: one `sequence/` directory per assembly shared by its annotation sets, plus one directory per set. The public set id is a slug from source and release; internal ids are never exposed | One directory per set with its own FASTA (v0.6 §6.3); bigint ids in URLs | A second release doesn't copy the genome. Deterministic folder names make a retry target the same directory. Private ids can change without breaking URLs |
 | D32 | The CLI runs Flyway itself, and registration is idempotent. Failed registration is retried by re-running the same import command | The API runs migrations on start; registration as a separate manual step | Imports work with the API stopped, and a crash between writing files and registering loses nothing |
+| D33 | Session auth: an opaque random token in an `HttpOnly` cookie, with only its SHA-256 stored in PostgreSQL (D15). Cookie auth uses guardrail's `authImplementation = Simple`, with one `Authenticator` adapter for all resources. Writes are also checked against an `Origin` allowlist before routing (§4.1) | Guardrail `Native` (auth context on every operation, public ones included); guardrail `Custom` (cannot type optional auth apart from required); `customExtraction` (synchronous, so it cannot query the database); an http4s auth library (TSec is unmaintained) | `Simple` types optional and required auth separately and lets the handler query the database. `Native` would put auth on public routes too. The Origin check covers login CSRF, which `SameSite` does not |
 
 ---
 

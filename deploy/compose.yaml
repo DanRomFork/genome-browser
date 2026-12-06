@@ -3,6 +3,12 @@
 #   docker compose -f deploy/compose.yaml up -d --build
 name: genome-browser
 
+x-db-env: &db-env
+  DB_URL: jdbc:postgresql://postgres:5432/genome_browser
+  DB_USER: genome_browser
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+
 services:
   postgres:
     # Same tag as backend/testkit TestDatabase.Image.
@@ -24,11 +30,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/api/Dockerfile
-    environment: &db-env
-      DB_URL: jdbc:postgresql://postgres:5432/genome_browser
-      DB_USER: genome_browser
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+    environment:
+      <<: *db-env
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:${API_PORT:-8080}}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

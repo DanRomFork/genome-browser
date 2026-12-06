@@ -5,27 +5,17 @@ import cats.syntax.all.*
 import doobie.Transactor
 import genomebrowser.api.contract.ContractValidator
 import genomebrowser.api.generated.definitions.{ApiError, ErrorCode}
-import genomebrowser.api.handlers.{CatalogHandlerImpl, HealthHandlerImpl}
 import genomebrowser.db.HealthCheck
 import genomebrowser.db.catalog.{CatalogRegistrar, CatalogRepository, RegistrationResult}
 import genomebrowser.testkit.{CatalogFixtures, DatabaseSuite}
 import io.circe.Json
 import org.http4s.circe.*
 import org.http4s.{HttpApp, Method, Request, Status, Uri}
-import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.log4cats.noop.NoOpFactory
 
 class JBrowseConfigSuite extends DatabaseSuite {
-  private implicit val loggerFactory: LoggerFactory[IO] = NoOpFactory[IO]
-
   private def app(xa: Transactor[IO]): HttpApp[IO] =
     ContractValidator.validating(
-      ApiServer.httpApp[IO](
-        ApiRoutes.Handlers(
-          new HealthHandlerImpl[IO](HealthCheck.database(xa), NoOpFactory[IO].getLoggerFromName("health")),
-          new CatalogHandlerImpl[IO](CatalogRepository.database(xa))
-        )
-      )
+      TestApp.httpApp(TestApp.health(HealthCheck.database(xa)), CatalogRepository.database(xa))
     )
 
   private def get(xa: Transactor[IO], asm: String): IO[(Status, Json)] =

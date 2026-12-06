@@ -3,7 +3,6 @@ package genomebrowser.api
 import cats.effect.IO
 import genomebrowser.api.contract.ContractValidator
 import genomebrowser.api.generated.definitions.{ApiError, ErrorCode}
-import genomebrowser.api.handlers.{CatalogHandlerImpl, HealthHandlerImpl}
 import genomebrowser.db.HealthCheck
 import genomebrowser.db.catalog.CatalogRepository
 import genomebrowser.domain.catalog.{Accession, Assembly}
@@ -11,13 +10,9 @@ import io.circe.Json
 import munit.CatsEffectSuite
 import org.http4s.circe.*
 import org.http4s.{Method, Request, Status, Uri}
-import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.log4cats.noop.NoOpFactory
 import org.typelevel.log4cats.testing.TestingLogger
 
 class HealthSuite extends CatsEffectSuite {
-  private implicit val loggerFactory: LoggerFactory[IO] = NoOpFactory[IO]
-
   private def stub(result: IO[Unit]): HealthCheck[IO] = new HealthCheck[IO] {
     override def check: IO[Unit] = result
   }
@@ -28,9 +23,7 @@ class HealthSuite extends CatsEffectSuite {
   }
 
   private def plainAppWith(check: IO[Unit], log: TestingLogger[IO]) =
-    ApiServer.httpApp[IO](
-      ApiRoutes.Handlers(new HealthHandlerImpl[IO](stub(check), log), new CatalogHandlerImpl[IO](emptyCatalog))
-    )
+    TestApp.httpApp(TestApp.health(stub(check), log), emptyCatalog)
 
   // Every documented exchange is checked against api/openapi.yaml.
   private def appWith(check: IO[Unit], log: TestingLogger[IO]) =

@@ -56,7 +56,82 @@ paths:
                 $ref: "#/components/schemas/JBrowseConfig"
         "404":
           $ref: "#/components/responses/NotFound"
+  /login:
+    post:
+      operationId: logIn
+      summary: Sign in with email and password
+      tags: [accounts]
+      x-jvm-package: accounts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in; the response sets the session cookie.
+          headers:
+            Set-Cookie:
+              description: "`gb_session` cookie for the new session."
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /logout:
+    post:
+      operationId: logOut
+      summary: End the current session, if any, and clear the cookie
+      tags: [accounts]
+      x-jvm-package: accounts
+      security:
+        - {}
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Signed out (also when there was no valid session).
+          headers:
+            Set-Cookie:
+              description: Expires the `gb_session` cookie.
+              required: true
+              schema:
+                type: string
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /me:
+    get:
+      operationId: getMe
+      summary: The signed-in user
+      tags: [accounts]
+      x-jvm-package: accounts
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: gb_session
+      description: Opaque session id set by /login. HttpOnly, SameSite=Lax, Path=/api.
   parameters:
     AssemblyId:
       name: asm
@@ -67,6 +142,24 @@ components:
         type: string
       example: GCF_015732765.1
   responses:
+    BadRequest:
+      description: The request is malformed or breaks a validation rule.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: No valid session, or wrong credentials on /login.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: The Origin header is missing or not allowed, or the action is not allowed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     NotFound:
       description: The resource does not exist.
       content:
@@ -80,6 +173,36 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        password:
+          type: string
+          maxLength: 1024
+    Me:
+      type: object
+      additionalProperties: false
+      required: [email, display_name, created_at]
+      properties:
+        email:
+          type: string
+          pattern: '^[!-?\[-~]+@[!-?\[-~]+$'
+          minLength: 3
+          maxLength: 254
+          example: researcher@example.org
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          example: A. Researcher
+        created_at:
+          type: string
+          format: date-time
     AssemblyList:
       type: object
       additionalProperties: false

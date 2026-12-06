@@ -35,7 +35,8 @@ object ErrorMapping {
     }
 
   private def rewritePlainText[F[_]: Async](resp: Response[F]): F[Response[F]] = {
-    val plain = resp.contentType.exists(_.mediaType == MediaType.text.plain)
+    // Guardrail's decode failures are plain text, or have no Content-Type at all (wrong-shaped JSON).
+    val plain = resp.contentType.forall(_.mediaType == MediaType.text.plain)
     if (plain && RewrittenStatuses.contains(resp.status.code))
       resp.bodyText.compile.string.map(text => ApiErrors.response[F](ErrorCode.InvalidRequest, text))
     else Async[F].pure(resp)

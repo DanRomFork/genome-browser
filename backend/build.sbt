@@ -46,7 +46,8 @@ lazy val api = (project in file("api"))
       ScalaServer(
         (LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml",
         pkg = "genomebrowser.api.generated",
-        framework = "http4s"
+        framework = "http4s",
+        authImplementation = dev.guardrail.AuthImplementation.Simple
       )
     ),
     watchSources += WatchSource((LocalRootProject / baseDirectory).value.getParentFile / "api" / "openapi.yaml")
