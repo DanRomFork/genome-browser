@@ -23,10 +23,12 @@ import genomebrowser.db.comments.{
   CommentService,
   CreateThreadResult,
   DeleteCommentResult,
+  MarkersResult,
   ReplyResult,
   ThreadLookup
 }
 import genomebrowser.domain.accounts.*
+import genomebrowser.domain.catalog.{Accession, SequenceName}
 import genomebrowser.domain.comments.{CommentId, NewReply, NewThread, ThreadId}
 import org.http4s.HttpApp
 import org.typelevel.log4cats.LoggerFactory
@@ -68,6 +70,8 @@ object TestApp {
   }
   val noCommentRepository: CommentRepository[IO] = new CommentRepository[IO] {
     override def thread(id: ThreadId, viewer: Option[UserId]): IO[ThreadLookup] = IO.pure(ThreadLookup.NotFound)
+    override def markers(assembly: Accession, sequence: SequenceName, start: Long, end: Long): IO[MarkersResult] =
+      IO.pure(MarkersResult.UnknownAssembly)
   }
 
   def httpApp(

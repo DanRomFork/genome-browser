@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.13 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.14 · 2026-12-06 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.14:**
+- Marker query as built in B4.5 (§4.3, §5.1): the region clamping, half-open overlap, the 500-thread cap with at most 100 bins, `ThreadSummary` fields, and the stale-bins trade-off.
 
 **Changes in v0.13:**
 - Reply and comment delete as built in B4.4 (§4.3, §5.3): the status codes for `PUT /threads/{id}/comments/{cid}` and `DELETE /comments/{cid}`, and the lock order for comment writes.
@@ -241,7 +244,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/assemblies/{asm}/markers?seq=&start=&end=` | Visible threads overlapping the region: `{id, start, end, comment_count, last_activity_at, preview, author}` where `preview` is the first 140 characters of the first visible comment. If more than 500 threads overlap, returns `{bins: [{start, end, count}]}` instead, with each thread counted in the bin of its start |
+| GET | `/assemblies/{asm}/markers?seq=&start=&end=` | Public read. `seq` is a sequence name or alias. Visible threads overlapping `[start, end)`, ordered by start, end and id. The region is clamped to the sequence (a negative start becomes 0; an end past the sequence end becomes its length), so a region empty after clamping has no threads. Ranges that only touch the region are excluded. Up to 500 threads: `{threads, bins: []}`. More: `{threads: [], bins}` with at most 100 equal-width bins, each thread counted in the bin of max(start, region start). Each thread is `ThreadSummary`: `{id, sequence, start, end, comment_count, created_at, last_activity_at, preview, author, feature_label?}`, where `preview` is the first visible comment as plain text (whitespace collapsed, cut to 140 characters with an ellipsis), `author` is `{display_name, deleted}` (`deleted user` for a deleted account), and `feature_label` is omitted when absent. 400 when start > end; 404 for an unknown assembly or sequence |
 | GET | `/threads/{id}` | Thread, current anchor, feature context, comments oldest first. Public; with a session, `mine` marks the caller's visible comments (a missing or invalid cookie reads as anonymous). A deleted or hidden comment is a placeholder without `body` or `author`, shown only if a visible comment follows it. Deleted authors show as "deleted user". 404 for an unknown id; 410 if the thread is hidden or deleted |
 | PUT | `/threads/{id}` | Create a thread with its opening comment: `{assembly, sequence, start, end, body, feature_context?}`. Needs a session. The client sends the thread id; the server generates the opening comment's id. 201 when created; 200 when the same origin already exists (a repeated request); 409 when the id is taken by a different origin; 410 when the thread is hidden or deleted, whatever the body (410 takes precedence). "Same origin" means the same author, assembly, canonical sequence name (an alias resolves to the FASTA name), original span, exact body (no trimming or normalisation) and feature context. Timestamps and ids are not compared |
 | PUT | `/threads/{id}/comments/{cid}` | Reply. Needs a session. The client sends the comment id. 201 when created; 200 when the same author, thread and exact body already exist (a repeated request); 409 when the id is taken by different content; 410 when the thread is hidden or deleted, or a repeated request matches a removed comment; 404 for an unknown thread; 400 for body rules (§4.4) |
@@ -318,15 +321,23 @@ Account rules in the schema (`V2__accounts.sql`): emails are lowercase printable
 CREATE INDEX anchor_region ON anchor_version
   USING gist (sequence_id, span) WHERE is_current AND thread_visible;   -- needs btree_gist
 
-SELECT t.id, lower(a.span), upper(a.span), t.comment_count, …
-FROM anchor_version a JOIN thread t ON t.id = a.thread_id
+SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
+       t.preview, u.status, u.display_name, t.feature_label
+FROM anchor_version a
+JOIN thread t ON t.id = a.thread_id
+JOIN sequence s ON s.id = a.sequence_id
+JOIN app_user u ON u.id = t.preview_author_id
 WHERE a.is_current AND a.thread_visible AND a.sequence_id = $1
   AND a.span && int8range($2, $3)          -- overlap, half-open on both sides
+ORDER BY lower(a.span), upper(a.span), t.id
+LIMIT 501                                  -- one more than the cap: more means bins
 ```
 
 - `thread_visible` replaces `t.status = 'visible'`: the filter reads a column on the anchor, so the index can cover it without a join (D34).
 - PostgreSQL integer ranges are stored as `[start, end)`, which matches our coordinates exactly.
 - `int8range` instead of `int4range`: it costs almost nothing and removes any limit on chromosome length.
+- The bins query uses the same filter and groups by `(greatest(lower(span), $2) - $2) / width`, so each thread falls in the bin of max(start, region start).
+- **Accepted trade-off:** the threads and the bins are two statements under READ COMMITTED, so a thread hidden or deleted between them can leave the bins slightly stale (even summing to fewer than 500).
 
 ### 5.2 Refinement of the HLD anchor rule
 

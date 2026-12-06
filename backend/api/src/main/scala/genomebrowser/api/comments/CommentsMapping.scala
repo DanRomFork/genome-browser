@@ -34,6 +34,22 @@ object CommentsMapping {
       mine = c.mine
     )
 
+  def threadSummary(t: ThreadSummary): gen.ThreadSummary =
+    gen.ThreadSummary(
+      id = t.id.value,
+      sequence = t.sequence.value,
+      start = t.span.start,
+      end = t.span.end,
+      commentCount = t.commentCount,
+      createdAt = time(t.createdAt),
+      lastActivityAt = time(t.lastActivityAt),
+      preview = t.preview,
+      author = author(t.author),
+      featureLabel = t.featureLabel
+    )
+
+  def markerBin(b: MarkerBin): gen.MarkerBin = gen.MarkerBin(b.span.start, b.span.end, b.count)
+
   def author(a: Author): gen.Author = a match {
     case Author.Named(name) => gen.Author(name.value, deleted = false)
     case Author.DeletedUser => gen.Author(Author.DeletedUserLabel, deleted = true)

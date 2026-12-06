@@ -1,15 +1,23 @@
 package genomebrowser.db.comments
 
 import cats.effect.MonadCancelThrow
+import cats.syntax.all.*
 import doobie.*
 import doobie.implicits.*
-import genomebrowser.domain.accounts.UserId
-import genomebrowser.domain.comments.ThreadId
+import genomebrowser.domain.Span
+import genomebrowser.domain.accounts.{DisplayName, UserId}
+import genomebrowser.domain.catalog.{Accession, SequenceName}
+import genomebrowser.domain.comments.*
 
 trait CommentRepository[F[_]] {
 
   /** A hidden thread is `Gone`, like a deleted one. `viewer` only decides `mine`. */
   def thread(id: ThreadId, viewer: Option[UserId]): F[ThreadLookup]
+
+  /** Visible threads overlapping `[start, end)` clamped to the sequence, or bins when more than 500 overlap. The caller
+    * has checked `start <= end`.
+    */
+  def markers(assembly: Accession, sequence: SequenceName, start: Long, end: Long): F[MarkersResult]
 }
 
 object CommentRepository {
@@ -24,5 +32,64 @@ object CommentRepository {
         }
         read.transact(xa)
       }
+
+      override def markers(
+          assembly: Accession,
+          sequence: SequenceName,
+          start: Long,
+          end: Long
+      ): F[MarkersResult] = {
+        val read: ConnectionIO[MarkersResult] =
+          CommentSql.assemblyId(assembly.value).option.flatMap {
+            case None        => (MarkersResult.UnknownAssembly: MarkersResult).pure[ConnectionIO]
+            case Some(asmId) =>
+              CommentSql.resolveSequence(asmId, sequence.value).option.flatMap {
+                case None      => (MarkersResult.UnknownSequence: MarkersResult).pure[ConnectionIO]
+                case Some(seq) =>
+                  ThreadLoader.stored("region", MarkerRegion.clamp(start, end, seq.length)) match {
+                    case None         => (MarkersResult.Threads(Nil): MarkersResult).pure[ConnectionIO]
+                    case Some(region) => markersIn(seq.id, region)
+                  }
+              }
+          }
+        read.transact(xa)
+      }
+
+      // Two statements under READ COMMITTED: a thread hidden or deleted between them can leave bins summing to 500 or
+      // fewer (even none). Accepted: the track just redraws slightly stale bins. Both statements scan every overlapping
+      // anchor (the gist index can't supply the ORDER BY); fine at prototype scale, revisit with a count-first probe.
+      private def markersIn(sequenceId: Long, region: Span): ConnectionIO[MarkersResult] =
+        CommentSql.markerThreads(sequenceId, region.start, region.end).to[List].flatMap { rows =>
+          if (rows.size <= CommentPolicy.MarkerThreadLimit)
+            (MarkersResult.Threads(rows.map(summary)): MarkersResult).pure[ConnectionIO]
+          else {
+            val width = MarkerRegion.binWidth(region)
+            CommentSql.markerBins(sequenceId, region.start, region.end, width).to[List].map { bins =>
+              MarkersResult.Bins(bins.map { case (index, count) =>
+                MarkerBin(MarkerRegion.bin(region, width, index), count)
+              })
+            }
+          }
+        }
+
+      private def summary(row: CommentSql.MarkerRow): ThreadSummary =
+        ThreadSummary(
+          ThreadId(row.id),
+          ThreadLoader.stored("sequence name", SequenceName.from(row.sequence)),
+          ThreadLoader.stored("span", Span.from(row.start, row.end)),
+          row.commentCount,
+          row.createdAt,
+          row.lastActivityAt,
+          row.preview.getOrElse(throw new IllegalStateException(s"corrupt preview: missing on thread ${row.id}")),
+          if (row.authorStatus == "deleted") Author.DeletedUser
+          else
+            Author.Named(
+              ThreadLoader.stored(
+                "display name",
+                row.authorName.toRight("missing display name").flatMap(DisplayName.from(_))
+              )
+            ),
+          row.featureLabel
+        )
     }
 }

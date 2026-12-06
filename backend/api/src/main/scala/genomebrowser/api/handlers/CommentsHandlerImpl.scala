@@ -10,10 +10,12 @@ import genomebrowser.api.generated.comments.CommentsResource.{
   CreateCommentResponse,
   CreateThreadResponse,
   DeleteCommentResponse,
+  GetMarkersResponse,
   GetThreadResponse
 }
 import genomebrowser.api.generated.definitions.{
   ErrorCode,
+  Markers,
   NewComment as NewCommentRequest,
   NewThread as NewThreadRequest
 }
@@ -22,11 +24,13 @@ import genomebrowser.db.comments.{
   CommentService,
   CreateThreadResult,
   DeleteCommentResult,
+  MarkersResult,
   ReplyResult,
   ThreadLookup
 }
 import genomebrowser.domain.accounts.AuthenticatedUser
-import genomebrowser.domain.comments.{CommentBody, CommentId, NewReply, NewThread, ThreadId}
+import genomebrowser.domain.catalog.{Accession, SequenceName}
+import genomebrowser.domain.comments.{CommentBody, CommentError, CommentId, NewReply, NewThread, ThreadId}
 
 import java.util.UUID
 
@@ -133,6 +137,40 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
             )
         }
     }
+
+  override def getMarkers(respond: GetMarkersResponse.type)(
+      asm: String,
+      seq: String,
+      start: Long,
+      end: Long
+  ): F[GetMarkersResponse] =
+    if (start > end)
+      (respond.BadRequest(
+        ApiErrors.body(ErrorCode.members.InvalidRequest, CommentError.InvertedRegion.message)
+      ): GetMarkersResponse).pure[F]
+    else
+      Accession.from(asm) match {
+        case Left(_) =>
+          (respond.NotFound(notFound("No assembly with that accession")): GetMarkersResponse).pure[F]
+        case Right(accession) =>
+          SequenceName.from(seq) match {
+            case Left(_) =>
+              (respond.NotFound(notFound(s"No sequence named $seq on this assembly")): GetMarkersResponse).pure[F]
+            case Right(name) =>
+              repo.markers(accession, name, start, end).map {
+                case MarkersResult.Threads(threads) =>
+                  respond.Ok(Markers(threads.map(CommentsMapping.threadSummary).toVector, Vector.empty))
+                case MarkersResult.Bins(bins) =>
+                  respond.Ok(Markers(Vector.empty, bins.map(CommentsMapping.markerBin).toVector))
+                case MarkersResult.UnknownAssembly =>
+                  respond.NotFound(notFound(s"No assembly with accession ${accession.value}"))
+                case MarkersResult.UnknownSequence =>
+                  respond.NotFound(notFound(s"No sequence named ${name.value} on this assembly"))
+              }
+          }
+      }
+
+  private def notFound(message: String) = ApiErrors.body(ErrorCode.members.NotFound, message)
 
   private def notSignedIn = ApiErrors.body(ErrorCode.members.Unauthenticated, "Not signed in")
 }

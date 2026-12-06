@@ -59,6 +59,20 @@ private[db] object CommentSql {
       createdAt: Instant
   )
 
+  final case class MarkerRow(
+      id: UUID,
+      sequence: String,
+      start: Long,
+      end: Long,
+      commentCount: Int,
+      createdAt: Instant,
+      lastActivityAt: Instant,
+      preview: Option[String],
+      authorStatus: String,
+      authorName: Option[String],
+      featureLabel: Option[String]
+  )
+
   // Lock order: app_user row, then thread row, then comment rows. NO KEY UPDATE still lets other users' FK checks through.
   def lockActiveUser(userId: Long): Query0[Long] =
     sql"SELECT id FROM app_user WHERE id = $userId AND status = 'active' FOR NO KEY UPDATE".query[Long]
@@ -170,4 +184,22 @@ private[db] object CommentSql {
           LEFT JOIN app_user u ON u.id = c.author_id
           WHERE t.id = $id
           ORDER BY c.seq""".query[(HeaderRow, Option[CommentRow])]
+
+  // LIMIT 501: one more than the cap tells the caller to switch to bins.
+  def markerThreads(sequenceId: Long, lo: Long, hi: Long): Query0[MarkerRow] =
+    sql"""SELECT t.id, s.name, lower(a.span), upper(a.span), t.comment_count, t.created_at, t.last_activity_at,
+                 t.preview, u.status, u.display_name, t.feature_label
+          FROM anchor_version a
+          JOIN thread t ON t.id = a.thread_id
+          JOIN sequence s ON s.id = a.sequence_id
+          JOIN app_user u ON u.id = t.preview_author_id
+          WHERE a.is_current AND a.thread_visible AND a.sequence_id = $sequenceId AND a.span && int8range($lo, $hi)
+          ORDER BY lower(a.span), upper(a.span), t.id
+          LIMIT 501""".query[MarkerRow]
+
+  def markerBins(sequenceId: Long, lo: Long, hi: Long, width: Long): Query0[(Long, Int)] =
+    sql"""SELECT (greatest(lower(a.span), $lo) - $lo) / $width, count(*)::integer
+          FROM anchor_version a
+          WHERE a.is_current AND a.thread_visible AND a.sequence_id = $sequenceId AND a.span && int8range($lo, $hi)
+          GROUP BY 1 ORDER BY 1""".query[(Long, Int)]
 }
