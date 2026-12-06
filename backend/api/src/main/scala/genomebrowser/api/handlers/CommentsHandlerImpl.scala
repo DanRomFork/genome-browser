@@ -13,6 +13,7 @@ import genomebrowser.api.generated.comments.CommentsResource.{
   EditCommentResponse,
   GetMarkersResponse,
   GetThreadResponse,
+  ListCommentRevisionsResponse,
   ListThreadsResponse
 }
 import genomebrowser.api.generated.definitions.{
@@ -30,6 +31,7 @@ import genomebrowser.db.comments.{
   EditCommentResult,
   MarkersResult,
   ReplyResult,
+  RevisionsLookup,
   ThreadLookup
 }
 import genomebrowser.domain.accounts.AuthenticatedUser
@@ -238,6 +240,16 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
               case None => respond.NotFound(notFound(s"No assembly with accession ${accession.value}"))
             }
         }
+    }
+
+  override def listCommentRevisions(
+      respond: ListCommentRevisionsResponse.type
+  )(cid: UUID): F[ListCommentRevisionsResponse] =
+    repo.revisions(CommentId(cid)).map {
+      case RevisionsLookup.Found(list) => respond.Ok(CommentsMapping.revisions(list))
+      case RevisionsLookup.NotFound    => respond.NotFound(notFound("No comment with that id"))
+      case RevisionsLookup.Gone        =>
+        respond.Gone(ApiErrors.body(ErrorCode.members.Gone, "This comment has been removed"))
     }
 
   private def notFound(message: String) = ApiErrors.body(ErrorCode.members.NotFound, message)

@@ -22,6 +22,9 @@ trait CommentRepository[F[_]] {
   /** Visible threads anchored on the assembly, newest activity first, one page after `after`. None: unknown assembly.
     */
   def listThreads(assembly: Accession, after: Option[ThreadCursor]): F[Option[ThreadPage]]
+
+  /** Every version of a visible comment, oldest first, the current one last. A deleted or hidden comment is `Gone`. */
+  def revisions(id: CommentId): F[RevisionsLookup]
 }
 
 object CommentRepository {
@@ -79,6 +82,24 @@ object CommentRepository {
           }
         read.transact(xa)
       }
+
+      override def revisions(id: CommentId): F[RevisionsLookup] =
+        CommentSql
+          .commentRevisions(id.value)
+          .to[List]
+          .map[RevisionsLookup] {
+            case Nil                                                   => RevisionsLookup.NotFound
+            case rows if rows.head._1 != CommentStatus.Visible.dbValue => RevisionsLookup.Gone
+            case rows                                                  =>
+              RevisionsLookup.Found(rows.map { case (_, revision, body, createdAt) =>
+                CommentRevision(
+                  ThreadLoader.stored("revision", Revision.from(revision)),
+                  ThreadLoader.stored("comment body", CommentBody.from(body)),
+                  createdAt
+                )
+              })
+          }
+          .transact(xa)
 
       // Two statements under READ COMMITTED: a thread hidden or deleted between them can leave bins summing to 500 or
       // fewer (even none). Accepted: the track just redraws slightly stale bins. Both statements scan every overlapping

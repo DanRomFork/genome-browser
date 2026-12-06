@@ -26,6 +26,7 @@ import genomebrowser.db.comments.{
   EditCommentResult,
   MarkersResult,
   ReplyResult,
+  RevisionsLookup,
   ThreadLookup,
   ThreadPage
 }
@@ -78,6 +79,7 @@ object TestApp {
       IO.pure(MarkersResult.UnknownAssembly)
     override def listThreads(assembly: Accession, after: Option[ThreadCursor]): IO[Option[ThreadPage]] =
       IO.pure(None)
+    override def revisions(id: CommentId): IO[RevisionsLookup] = IO.pure(RevisionsLookup.NotFound)
   }
 
   def httpApp(

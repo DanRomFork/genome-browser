@@ -199,6 +199,19 @@ private[db] object CommentSql {
     sql"""SELECT c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.revision, c.edited_at, c.created_at
           FROM comment c JOIN app_user u ON u.id = c.author_id WHERE c.id = $id""".query[CommentRow]
 
+  // The history and the current version in one statement, so both come from one snapshot. The status repeats on every
+  // row; no rows means no such comment.
+  def commentRevisions(id: UUID): Query0[(String, Int, String, Instant)] =
+    sql"""SELECT c.status, r.revision, r.body, r.created_at
+          FROM comment c
+          CROSS JOIN LATERAL (
+            SELECT v.revision, v.body, v.created_at FROM comment_revision v WHERE v.comment_id = c.id
+            UNION ALL
+            SELECT c.revision, c.body, COALESCE(c.edited_at, c.created_at)
+          ) r
+          WHERE c.id = $id
+          ORDER BY r.revision""".query[(String, Int, String, Instant)]
+
   // Header and comments in one statement, so both come from one snapshot. The header uses the current anchor on the
   // assembly the thread was created on. A thread without comments yields one row with no comment.
   def threadRows(id: UUID): Query0[(HeaderRow, Option[CommentRow])] =

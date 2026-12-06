@@ -54,6 +54,11 @@ object CommentsMapping {
   def threadPage(p: ThreadPage): gen.ThreadPage =
     gen.ThreadPage(p.threads.map(threadSummary).toVector, p.next.map(_.encode))
 
+  def revisions(list: List[CommentRevision]): gen.CommentRevisions =
+    gen.CommentRevisions(
+      list.map(r => gen.CommentRevision(r.revision.value, r.body.value, time(r.createdAt))).toVector
+    )
+
   def markerBin(b: MarkerBin): gen.MarkerBin = gen.MarkerBin(b.span.start, b.span.end, b.count)
 
   def author(a: Author): gen.Author = a match {

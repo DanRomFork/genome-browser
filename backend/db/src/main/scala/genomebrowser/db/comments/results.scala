@@ -1,6 +1,14 @@
 package genomebrowser.db.comments
 
-import genomebrowser.domain.comments.{CommentView, MarkerBin, ThreadCursor, ThreadDetail, ThreadStatus, ThreadSummary}
+import genomebrowser.domain.comments.{
+  CommentRevision,
+  CommentView,
+  MarkerBin,
+  ThreadCursor,
+  ThreadDetail,
+  ThreadStatus,
+  ThreadSummary
+}
 
 sealed trait CreateThreadResult
 object CreateThreadResult {
@@ -18,6 +26,14 @@ object ThreadLookup {
   final case class Found(thread: ThreadDetail) extends ThreadLookup
   case object NotFound extends ThreadLookup
   case object Gone extends ThreadLookup
+}
+
+sealed trait RevisionsLookup
+object RevisionsLookup {
+  // Non-empty, oldest first; the last one is the current version.
+  final case class Found(revisions: List[CommentRevision]) extends RevisionsLookup
+  case object NotFound extends RevisionsLookup
+  case object Gone extends RevisionsLookup
 }
 
 sealed trait ReplyResult

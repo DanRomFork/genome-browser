@@ -477,6 +477,29 @@ paths:
           $ref: "#/components/responses/Conflict"
         "410":
           $ref: "#/components/responses/Gone"
+  /comments/{cid}/revisions:
+    get:
+      operationId: listCommentRevisions
+      summary: Edit history of a comment
+      description: >-
+        Every version of a visible comment, oldest first; the last one is the current text. Public.
+        A deleted or hidden comment's history is not shown (410).
+      tags: [comments]
+      x-jvm-package: comments
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CommentId"
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentRevisions"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
 components:
   securitySchemes:
     sessionCookie:
@@ -645,6 +668,34 @@ components:
           type: integer
           format: int32
           description: The comment's `revision` that this edit is based on; at least 1.
+    CommentRevisions:
+      type: object
+      additionalProperties: false
+      required: [revisions]
+      properties:
+        revisions:
+          type: array
+          minItems: 1
+          description: Oldest first; the last item is the current version.
+          items:
+            $ref: "#/components/schemas/CommentRevision"
+    CommentRevision:
+      type: object
+      additionalProperties: false
+      required: [revision, body, created_at]
+      properties:
+        revision:
+          type: integer
+          format: int32
+          minimum: 1
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        created_at:
+          type: string
+          format: date-time
+          description: When this version was written (the comment's creation time for revision 1).
     Thread:
       type: object
       additionalProperties: false
