@@ -18,6 +18,8 @@ Check it is up:
 curl -s localhost:8080/api/v1/health   # or your API_PORT, if set in deploy/.env
 ```
 
+The API mounts `./data` read-only and logs one annotation index line per imported set at startup. It starts without any imports.
+
 Run an admin CLI command:
 
 ```sh

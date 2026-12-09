@@ -42,4 +42,24 @@ class AppConfigSuite extends CatsEffectSuite {
   test("toString of the loaded config does not leak the password") {
     load(Map("DB_PASSWORD" -> "very-secret")).map(c => assert(!c.toString.contains("very-secret")))
   }
+
+  test("DATA_DIR defaults to /data") {
+    load(Map("DB_PASSWORD" -> "pw")).map(c => assertEquals(c.data.dataDir, java.nio.file.Paths.get("/data")))
+  }
+
+  test("DATA_DIR is taken from the environment") {
+    load(Map("DB_PASSWORD" -> "pw", "DATA_DIR" -> "/srv/annotation")).map(c =>
+      assertEquals(c.data.dataDir, java.nio.file.Paths.get("/srv/annotation"))
+    )
+  }
+
+  test("an empty DATA_DIR is rejected, naming the variable") {
+    interceptIO[ConfigError](load(Map("DB_PASSWORD" -> "pw", "DATA_DIR" -> ""))).map(e =>
+      assert(e.getMessage.contains("Invalid DATA_DIR"), e.getMessage)
+    )
+  }
+
+  test("a DATA_DIR that is not a valid path (NUL character) is rejected") {
+    interceptIO[ConfigError](load(Map("DB_PASSWORD" -> "pw", "DATA_DIR" -> "bad\u0000path")))
+  }
 }

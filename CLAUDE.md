@@ -5,7 +5,7 @@
 - `api/openapi.yaml`: the API contract, shared by backend and frontend. Hand-written, OpenAPI 3.0.3 (not 3.1).
 - `backend/`: sbt build, Scala 2.13.18, JDK 21.
   - `domain/`: pure types and rules.
-  - `db/`: doobie repositories and Flyway migrations.
+  - `db/`: doobie repositories, Flyway migrations, and reading the imported annotation files (`genomebrowser.db.annotation`).
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
   - `testkit/`: test-only helpers (Testcontainers Postgres, Flyway, rollback transactor, `DatabaseSuite`). `db`, `api`, `cli` depend on it as `test->compile`; never a main dependency.

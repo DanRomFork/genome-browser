@@ -32,7 +32,12 @@ lazy val domain = (project in file("domain"))
 
 lazy val testkit = (project in file("testkit"))
   .dependsOn(domain)
-  .settings(libraryDependencies ++= doobie ++ flyway ++ testkitLibs)
+  .settings(
+    libraryDependencies ++= doobie ++ flyway ++ testkitLibs,
+    // The tiny fixture's annotation, for the db, api and cli tests.
+    Compile / unmanagedResources += (ThisBuild / baseDirectory).value.getParentFile / "test" / "fixtures" / "tiny" /
+      "genomes" / "all" / "GCF" / "000" / "000" / "001" / "GCF_000000001.1_spike" / "GCF_000000001.1_spike_genomic.gff.gz"
+  )
 
 lazy val db = (project in file("db"))
   .dependsOn(domain, testkit % "test->compile")
