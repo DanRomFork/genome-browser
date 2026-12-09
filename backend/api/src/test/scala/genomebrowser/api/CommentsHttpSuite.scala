@@ -421,6 +421,75 @@ class CommentsHttpSuite extends DatabaseSuite {
     }
   }
 
+  dbTest("concurrent identical reply PUTs: one 201, the rest 200 with the same body, one new row") { xa =>
+    stack(xa).flatMap { case (s, th, _) =>
+      val cid = newId()
+      for {
+        rs <- List.fill(5)(()).parTraverse(_ => reply(s.app, th, cid, "racing", Some(s.bob._2.value)))
+        n <- rows(xa)
+      } yield {
+        assertEquals(rs.count(_.status == Status.Created), 1, rs.map(_.text).toString)
+        assertEquals(rs.count(_.status == Status.Ok), 4)
+        assertEquals(rs.map(_.text).distinct.size, 1)
+        assertEquals(n, (2L, "visible,visible"))
+      }
+    }
+  }
+
+  dbTest("the original thread PUT still replays (200) after its opener was deleted while a reply keeps it visible") {
+    xa =>
+      stack(xa).flatMap { case (s, th, opening) =>
+        val original = threadBody().noSpaces
+        def putThread(payload: String) =
+          send(s.app, Method.PUT, s"/api/v1/threads/$th", Some(payload), Some(Origin), Some(s.ann._2.value))
+        for {
+          _ <- reply(s.app, th, newId(), "stays visible", Some(s.bob._2.value))
+          d <- del(s.app, opening, Some(s.ann._2.value))
+          n0 <- rows(xa)
+          replay <- putThread(original)
+          changed <- putThread(threadBody("the opener's new text").noSpaces)
+          g <- getThread(s.app, th)
+          n1 <- rows(xa)
+        } yield {
+          assertEquals(d.status, Status.NoContent, d.text)
+          assertEquals(replay.status, Status.Ok, replay.text)
+          assertEquals(replay.text, g.text)
+          val cs = replay.json.hcursor.downField("comments").focus.flatMap(_.asArray).get
+          assertEquals(cs.map(_.hcursor.get[String]("status").toOption.get).toList, List("deleted", "visible"))
+          assert(!replay.text.contains("opening"), replay.text)
+          assertEquals(changed.status, Status.Conflict, changed.text)
+          assertEquals(changed.code, "conflict")
+          assertEquals(n1, n0)
+          noNulls(replay)
+        }
+      }
+  }
+
+  dbTest("DELETE by another user of a hidden or an already deleted comment is 403, never 410; nothing changes") { xa =>
+    stack(xa).flatMap { case (s, th, _) =>
+      val hidden = newId()
+      val deleted = newId()
+      for {
+        _ <- reply(s.app, th, hidden, "will be hidden", Some(s.bob._2.value))
+        _ <- reply(s.app, th, deleted, "will be deleted", Some(s.bob._2.value))
+        _ <- reply(s.app, th, newId(), "keeps the thread visible", Some(s.bob._2.value))
+        _ <- sql"UPDATE comment SET status = 'hidden', hidden_at = $t0 WHERE id = $hidden".update.run.transact(xa)
+        _ <- del(s.app, deleted, Some(s.bob._2.value))
+        n0 <- rows(xa)
+        a <- del(s.app, hidden, Some(s.ann._2.value))
+        b <- del(s.app, deleted, Some(s.ann._2.value))
+        n1 <- rows(xa)
+      } yield {
+        List(a, b).foreach { r =>
+          assertEquals(r.status, Status.Forbidden, r.text)
+          assertEquals(r.code, "forbidden")
+          assertEquals(r.message, "Only the author can delete this comment")
+        }
+        assertEquals(n1, n0)
+      }
+    }
+  }
+
   dbTest("a deleted account's comment: old session 401, another user 403") { xa =>
     stack(xa).flatMap { case (s, th, _) =>
       val cid = newId()

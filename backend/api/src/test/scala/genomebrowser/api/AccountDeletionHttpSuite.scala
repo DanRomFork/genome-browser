@@ -1,7 +1,9 @@
 package genomebrowser.api
 
 import cats.effect.IO
+import cats.syntax.all.*
 import doobie.Transactor
+import doobie.implicits.*
 import genomebrowser.api.contract.ContractValidator
 import genomebrowser.db.accounts.*
 import genomebrowser.db.catalog.CatalogRegistrar
@@ -182,6 +184,108 @@ class AccountDeletionHttpSuite extends DatabaseSuite {
           Right("Only the author can delete this comment")
         )
         assertEquals(afterDelete.text, anon.text)
+      }
+    }
+  }
+
+  private val Email = "ann@example.org"
+  private val Name = "Ann Lovelace"
+
+  /** Ann signs up through an invite, opens a thread, replies and edits the reply, fails one login, then deletes
+    * herself.
+    */
+  private def annLeaves(app: HttpApp[IO], a: TestApp.Accounts): IO[(UUID, UUID)] = {
+    val th = UUID.randomUUID()
+    val reply = UUID.randomUUID()
+    for {
+      ann <- signUp(app, a, Email, Name)
+      c <- send(app, Method.PUT, s"/api/v1/threads/$th", Some(thread(100, 200, "ann opens")), Some(ann))
+      r <- send(
+        app,
+        Method.PUT,
+        s"/api/v1/threads/$th/comments/$reply",
+        Some(Json.obj("body" -> Json.fromString("first draft"))),
+        Some(ann)
+      )
+      e <- send(
+        app,
+        Method.PATCH,
+        s"/api/v1/comments/$reply",
+        Some(Json.obj("body" -> Json.fromString("second draft"), "expected_revision" -> Json.fromInt(1))),
+        Some(ann)
+      )
+      failed <- send(
+        app,
+        Method.POST,
+        "/api/v1/login",
+        Some(Json.obj("email" -> Json.fromString(Email), "password" -> Json.fromString("not the password at all")))
+      )
+      del <- send(app, Method.DELETE, "/api/v1/me", Some(Json.obj("password" -> Json.fromString(Pw))), Some(ann))
+    } yield {
+      assertEquals(List(c, r).map(_.status), List(Status.Created, Status.Created))
+      assertEquals(e.status, Status.Ok, e.text)
+      assertEquals(failed.status, Status.Unauthorized, failed.text)
+      assertEquals(del.status, Status.NoContent, del.text)
+      (th, reply)
+    }
+  }
+
+  dbTest("after DELETE /me an anonymous reader sees her edit history and thread list without her name or email") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        ids <- annLeaves(app, a)
+        (th, reply) = ids
+        revs <- send(app, Method.GET, s"/api/v1/comments/$reply/revisions")
+        list <- send(app, Method.GET, s"/api/v1/assemblies/$Asm/threads")
+        g <- send(app, Method.GET, s"/api/v1/threads/$th")
+      } yield {
+        assertEquals(revs.status, Status.Ok, revs.text)
+        val bodies = revs.json.hcursor
+          .downField("revisions")
+          .focus
+          .flatMap(_.asArray)
+          .get
+          .toList
+          .map(_.hcursor.get[String]("body").toOption.get)
+        assertEquals(bodies.toSet, Set("first draft", "second draft"))
+        assertEquals(list.status, Status.Ok, list.text)
+        val t = list.json.hcursor.downField("threads").downArray
+        assertEquals(t.get[String]("id"), Right(th.toString))
+        assertEquals(t.downField("author").get[String]("display_name"), Right("deleted user"))
+        assertEquals(t.downField("author").get[Boolean]("deleted"), Right(true))
+        List(revs, list, g).foreach { r =>
+          assert(!r.text.contains("Ann Lovelace") && !r.text.contains("ann@example.org"), r.text)
+        }
+      }
+    }
+  }
+
+  dbTest("after the whole HTTP flow no text or varchar column in any table holds her email or display name") { xa =>
+    stack(xa).flatMap { case (a, app) =>
+      for {
+        _ <- annLeaves(app, a)
+        cols <- sql"""SELECT table_name, column_name FROM information_schema.columns
+                      WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')"""
+          .query[(String, String)]
+          .to[List]
+          .transact(xa)
+        hits <- cols.traverse { case (t, c) =>
+          doobie.Fragment
+            .const(s"""SELECT count(*) FROM "$t" WHERE "$c" ILIKE '%ann@example%' OR "$c" ILIKE '%Lovelace%'""")
+            .query[Long]
+            .unique
+            .transact(xa)
+            .map(k => (t, c, k))
+        }
+        revRows <- sql"SELECT count(*) FROM comment_revision".query[Long].unique.transact(xa)
+      } yield {
+        val tables = cols.map(_._1).toSet
+        assert(
+          Set("app_user", "comment", "thread", "comment_revision", "login_failure").subsetOf(tables),
+          tables.toString
+        )
+        assertEquals(revRows, 1L) // the scan covers a table that has rows
+        assertEquals(hits.filter(_._3 > 0), Nil)
       }
     }
   }

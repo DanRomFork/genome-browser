@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.22 · 2026-12-09 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.23 · 2026-12-09 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.23:**
+- B6.1b: the D29 audit's HTTP-layer cases are tested, with an auth matrix (`AuthMatrixHttpSuite`) that has one row per operation in `openapi.yaml` and fails when an operation has none. Previews may hold raw HTML verbatim (§4.4), so the UI shows them as plain text (plan F3.9).
 
 **Changes in v0.22:**
 - B6.1a: a reply to a hidden or deleted thread is 410 even when its comment id is taken by different content (was 409; §4.3). The D29 audit's database-layer cases are now tested.

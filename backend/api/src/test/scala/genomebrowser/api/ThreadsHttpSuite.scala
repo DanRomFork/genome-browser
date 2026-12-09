@@ -238,6 +238,57 @@ class ThreadsHttpSuite extends DatabaseSuite {
     }
   }
 
+  dbTest("PUT 201 for the first and the last base of the sequence; response and GET echo start and end exactly") { xa =>
+    stack(xa).flatMap { s =>
+      val spans = List((0L, 1L), (4999L, 5000L))
+      spans.traverse { case (start, end) =>
+        val id = newId()
+        for {
+          r <- put(s.app, id, body(start = start, end = end), Some(s.ann._2.value))
+          g <- get(s.app, id)
+        } yield {
+          List(r, g).zip(List(Status.Created, Status.Ok)).foreach { case (x, st) =>
+            val c = ok(x, st).hcursor
+            assertEquals((c.get[Long]("start"), c.get[Long]("end")), (Right(start), Right(end)), x.text)
+          }
+        }
+      } *> counts(xa).map(n => assertEquals(n, (2L, 2L, 2L)))
+    }
+  }
+
+  dbTest("PUT replay: the alias or the canonical name gives 200 and an identical body; a changed label is 409") { xa =>
+    stack(xa).flatMap { s =>
+      val id = newId()
+      val first = body(sequence = "chr1", feature = Some(feature(label = "exon 3 of XM_1")))
+      for {
+        r1 <- put(s.app, id, first, Some(s.ann._2.value))
+        canonical <- put(s.app, id, body(sequence = Seq1, feature = Some(feature())), Some(s.ann._2.value))
+        padded <- put(
+          s.app,
+          id,
+          body(sequence = "chr1", feature = Some(feature(label = "  exon 3 of XM_1 \t"))),
+          Some(s.ann._2.value)
+        )
+        other <- put(
+          s.app,
+          id,
+          body(sequence = "chr1", feature = Some(feature(label = "exon 4 of XM_1"))),
+          Some(s.ann._2.value)
+        )
+        n <- counts(xa)
+      } yield {
+        assertEquals(r1.status, Status.Created, r1.text)
+        List(canonical, padded).foreach { r =>
+          assertEquals(r.status, Status.Ok, r.text)
+          assertEquals(r.text, r1.text)
+        }
+        assertEquals(other.status, Status.Conflict, other.text)
+        assertEquals(other.code, "conflict")
+        assertEquals(n, (1L, 1L, 1L))
+      }
+    }
+  }
+
   dbTest("PUT or GET on a hidden or deleted thread is 410 with the same message") { xa =>
     stack(xa).flatMap { s =>
       val hid = newId()
@@ -304,6 +355,12 @@ class ThreadsHttpSuite extends DatabaseSuite {
     ("end past the sequence", body(start = 0, end = 5001), "end 5001 is beyond the sequence length 5000"),
     ("negative start", body(start = -1, end = 10), "start must be >= 0, got -1"),
     ("empty span", body(start = 10, end = 10), "start must be less than end, got start=10 end=10"),
+    ("inverted span", body(start = 20, end = 10), "start must be less than end, got start=20 end=10"),
+    (
+      "end past the sequence, named by its alias",
+      body(sequence = "chr2", start = 0, end = 3001),
+      "end 3001 is beyond the sequence length 3000"
+    ),
     ("unknown assembly", body(assembly = "GCF_999999999.1"), "No assembly with accession GCF_999999999.1"),
     ("unknown sequence", body(sequence = "nope"), "No sequence named nope on this assembly"),
     (

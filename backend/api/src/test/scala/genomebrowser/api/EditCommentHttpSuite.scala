@@ -276,6 +276,32 @@ class EditCommentHttpSuite extends DatabaseSuite {
     }
   }
 
+  dbTest("403 for another user editing a deleted account's comment; nothing written") { xa =>
+    stack(xa).flatMap { s =>
+      val cid = newId()
+      for {
+        _ <- putReply(s.app, s.th, cid, "bob says", s.bob)
+        au <- s.a.sessions.authenticate(s.bobToken)
+        _ <- s.a.accounts.deleteAccount(au.getOrElse(fail("no session")), Pw)
+        r <- edit(s.app, cid, "hijack", 1, Some(s.ann))
+        same <- edit(s.app, cid, "bob says", 1, Some(s.ann))
+        st <- state(xa, cid)
+        g <- getThread(s.app, s.th)
+      } yield {
+        List(r, same).foreach { x =>
+          assertEquals(x.status, Status.Forbidden, x.text)
+          assertEquals(x.code, "forbidden")
+          assertEquals(x.message, "Only the author can edit this comment")
+        }
+        assertEquals(st, ("bob says", 1, false, 0L))
+        assertEquals(
+          g.json.hcursor.downField("comments").downN(1).downField("author").get[String]("display_name"),
+          Right("deleted user")
+        )
+      }
+    }
+  }
+
   dbTest("404 for an unknown comment id; a malformed id is the unknown-route 404 (plain app)") { xa =>
     stack(xa).flatMap { s =>
       for {

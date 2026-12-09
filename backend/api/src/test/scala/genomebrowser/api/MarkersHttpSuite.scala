@@ -163,6 +163,39 @@ class MarkersHttpSuite extends DatabaseSuite {
     }
   }
 
+  dbTest(
+    "half-open overlap: a region that only touches a thread's end or start excludes it; one base of overlap includes it"
+  ) { xa =>
+    stack(xa).flatMap { s =>
+      def starts(r: AccountsRes): List[Long] =
+        arr(r.json, "threads").toList.map(_.hcursor.get[Long]("start").toOption.get)
+      def at(start: Long, end: Long) = get(s.app, markers(start = start.toString, end = end.toString))
+      for {
+        _ <- create(s, 10, 20)
+        _ <- create(s, 4999, 5000)
+        after <- at(20, 30)
+        before <- at(0, 10)
+        lastBase <- at(19, 20)
+        firstBase <- at(0, 11)
+        tail <- at(4999, 5000)
+        justBefore <- at(4990, 4999)
+        wholeSequence <- at(0, 5000)
+      } yield {
+        List(after, before, lastBase, firstBase, tail, justBefore, wholeSequence).foreach { r =>
+          assertEquals(r.status, Status.Ok, r.text)
+          noNulls(r)
+        }
+        assertEquals(starts(after), Nil)
+        assertEquals(starts(before), Nil)
+        assertEquals(starts(lastBase), List(10L))
+        assertEquals(starts(firstBase), List(10L))
+        assertEquals(starts(tail), List(4999L))
+        assertEquals(starts(justBefore), Nil)
+        assertEquals(starts(wholeSequence), List(10L, 4999L))
+      }
+    }
+  }
+
   dbTest("200 bins: threads [], bins with count and positive width") { xa =>
     stack(xa).flatMap { s =>
       for {
