@@ -314,6 +314,27 @@ class MarkersSuite extends DatabaseSuite with IOChecker {
     }
   }
 
+  // G-DB1: threads that only touch the region never count towards the 500 limit.
+  dbTest("touching threads do not count: 500 overlapping + 2 touching are threads, 501 + 2 are bins of 501") { xa =>
+    for {
+      e <- env(xa)
+      u <- e.user("a@example.org")
+      // 500 threads [s, s + 3) with s in 1000..1899, all inside [1000, 2000)
+      _ <- bulk(xa, u._1.id.value, 500, "1000 + (g % 900)")
+      lo <- insertThread(u._1.id.value, 900, 1000).transact(xa)
+      hi <- insertThread(u._1.id.value, 2000, 2100).transact(xa)
+      r500 <- mk(e, 1000, 2000)
+      _ <- insertThread(u._1.id.value, 1500, 1503).transact(xa)
+      r501 <- mk(e, 1000, 2000)
+    } yield {
+      val ts = threads(r500)
+      assertEquals(ts.size, 500)
+      assert(!ts.exists(x => x.id.value == lo || x.id.value == hi), "a touching thread was returned")
+      assert(ts.forall(x => x.span.start < 2000 && x.span.end > 1000))
+      assertEquals(bins(r501).map(_.count).sum, 501)
+    }
+  }
+
   dbTest("500 + 1 hidden thread is still threads: only visible threads count") { xa =>
     for {
       e <- env(xa)

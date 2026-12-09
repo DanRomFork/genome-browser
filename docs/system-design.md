@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.21 · 2026-12-07 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.22 · 2026-12-09 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.22:**
+- B6.1a: a reply to a hidden or deleted thread is 410 even when its comment id is taken by different content (was 409; §4.3). The D29 audit's database-layer cases are now tested.
 
 **Changes in v0.21:**
 - B5.3: `/markers` previews are Markdown-stripped as built (§4.4, D27, D34, D36), with commonmark-java as the first pure library in `domain`.
@@ -268,7 +271,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 | GET | `/assemblies/{asm}/markers?seq=&start=&end=` | Public read. `seq` is a sequence name or alias. Visible threads overlapping `[start, end)`, ordered by start, end and id. The region is clamped to the sequence (a negative start becomes 0; an end past the sequence end becomes its length), so a region empty after clamping has no threads. Ranges that only touch the region are excluded. Up to 500 threads: `{threads, bins: []}`. More: `{threads: [], bins}` with at most 100 equal-width bins, each thread counted in the bin of max(start, region start). Each thread is `ThreadSummary`: `{id, sequence, start, end, comment_count, created_at, last_activity_at, preview, author, feature_label?}`, where `preview` is the first visible comment as plain text (§4.4), `author` is `{display_name, deleted}` (`deleted user` for a deleted account), and `feature_label` is omitted when absent. 400 when start > end; 404 for an unknown assembly or sequence |
 | GET | `/threads/{id}` | Thread, current anchor, feature context, comments oldest first. Public; with a session, `mine` marks the caller's visible comments (a missing or invalid cookie reads as anonymous). A deleted or hidden comment is a placeholder without `body` or `author`, shown only if a visible comment follows it. Deleted authors show as "deleted user". 404 for an unknown id; 410 if the thread is hidden or deleted |
 | PUT | `/threads/{id}` | Create a thread with its opening comment: `{assembly, sequence, start, end, body, feature_context?}`. Needs a session. The client sends the thread id; the server generates the opening comment's id. 201 when created; 200 when the same origin already exists (a repeated request); 409 when the id is taken by a different origin; 410 when the thread is hidden or deleted, whatever the body (410 takes precedence). "Same origin" means the same author, assembly, canonical sequence name (an alias resolves to the FASTA name), original span, exact body (no trimming or normalisation) and feature context. Timestamps and ids are not compared |
-| PUT | `/threads/{id}/comments/{cid}` | Reply. Needs a session. The client sends the comment id. 201 when created; 200 when the same author, thread and exact body already exist (a repeated request); 409 when the id is taken by different content; 410 when the thread is hidden or deleted, or a repeated request matches a removed comment; 404 for an unknown thread; 400 for body rules (§4.4) |
+| PUT | `/threads/{id}/comments/{cid}` | Reply. Needs a session. The client sends the comment id. 201 when created; 200 when the same author, thread and exact body already exist (a repeated request); 409 when the id is taken by different content; 410 when the thread is hidden or deleted (checked before the replay and conflict checks, so 410 wins over 409, as for `PUT /threads/{id}`), or a repeated request matches a removed comment in a visible thread; 404 for an unknown thread; 400 for body rules (§4.4) |
 | DELETE | `/comments/{cid}` | Author deletes own comment (status → `deleted`). 204, and 204 again when repeated; 403 for another user's comment; 404 for an unknown id; 401 without a session |
 | PATCH | `/comments/{cid}` | Author edits own comment: `{body, expected_revision}`. Needs a session; Origin-checked. 200 with the comment; a body equal to the current one is 200 with no write, whatever `expected_revision` says. 400 for body rules (§4.4) or `expected_revision` below 1; 401 without a session; 403 for another user's comment, checked before 410 so a non-author learns nothing about moderation; 404 for an unknown id; 409 when `expected_revision` is not the current revision (D28); 410 when the comment or its thread is removed. Not rate-limited (§4.4) |
 | GET | `/comments/{cid}/revisions` | Public read; no session, and a cookie changes nothing. Edit history of a comment (D28): 200 with every version, oldest first, the current one last, each `{revision, body, created_at}` (`created_at` is when that version was written). All versions come from one statement, so they share one snapshot. 404 for an unknown id; 410 for a deleted or hidden comment, for everyone including the author, so removed history never leaks (a comment in a removed thread is itself removed, since thread status follows its comments) |
@@ -308,7 +311,7 @@ Implements HLD §4. Columns abbreviated. All timestamps `timestamptz`.
 
 ```sql
 organism       (id, scientific_name, taxon_id unique)
-assembly       (id, organism_id, accession unique, name, source, created_at)  -- e.g. GCF_016801865.2
+assembly       (id, organism_id, accession unique, name, source, created_at)  -- e.g. GCF_015732765.1
 sequence       (id, assembly_id, ordinal, name, length, aliases text[])       -- RefSeq NC_… names plus chromosome names
 annotation_set (id, assembly_id, slug, source, release, is_default bool, imported_at)  -- immutable
 
@@ -417,7 +420,7 @@ A shell script (`import.sh`, in the CLI image) runs steps 1–5 and then calls t
 6. `cli register-assembly <set-dir>`: in one transaction, register the assembly, sequences and annotation set in the catalog. The first set on an assembly becomes its default. The CLI runs Flyway first, so an import needs no running API. Registration is idempotent: a registered set is reported and nothing is written. If registration fails, the files are kept and re-running the same command retries it.
 7. [H] Upload the processed files to object storage (backup; CDN origin in v2).
 
-Both prototype assemblies (*Culex* GCF_016801865.2 and *Aedes* AalbF5, GCF_035046485.1) come from NCBI RefSeq, so this one path covers both.
+Both prototype assemblies (*Culex* GCF_015732765.1 and *Aedes* AalbF5, GCF_035046485.1) come from NCBI RefSeq, so this one path covers both.
 
 Layout (written by `import.sh`, read by the CLI and the config builder):
 

@@ -62,14 +62,14 @@ object CommentService {
       case None    => (ReplyResult.NotSignedIn: ReplyResult).pure[ConnectionIO]
       case Some(_) =>
         CommentSql.lockThread(thread.value).option.flatMap {
-          case None               => (ReplyResult.ThreadNotFound: ReplyResult).pure[ConnectionIO]
-          case Some(threadStatus) =>
+          case None => (ReplyResult.ThreadNotFound: ReplyResult).pure[ConnectionIO]
+          case Some(threadStatus) if !ThreadLoader.isVisible(threadStatus) =>
+            (ReplyResult.ThreadGone: ReplyResult).pure[ConnectionIO]
+          case Some(_) =>
             val requested = CommentOrigin(thread, author, request.body)
-            existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).flatMap {
-              case Some(outcome)                                 => outcome.pure[ConnectionIO]
-              case None if !ThreadLoader.isVisible(threadStatus) =>
-                (ReplyResult.ThreadGone: ReplyResult).pure[ConnectionIO]
-              case None =>
+            existingReply(request.id, requested, author).flatMap {
+              case Some(outcome) => outcome.pure[ConnectionIO]
+              case None          =>
                 rateLimit(author, at).flatMap {
                   case Some(retryAfter) => (ReplyResult.RateLimited(retryAfter): ReplyResult).pure[ConnectionIO]
                   case None             =>
@@ -81,7 +81,7 @@ object CommentService {
                           refreshThread(thread, Some(at)) *> replyView(request.id, author).map(ReplyResult.Created(_))
                         else
                           // Another user's transaction won the comment id and has committed; this statement now sees it.
-                          existingReply(request.id, requested, author, ThreadLoader.isVisible(threadStatus)).map(
+                          existingReply(request.id, requested, author).map(
                             _.getOrElse(
                               throw new IllegalStateException(
                                 s"comment ${request.id.value} conflicted but is not found"
@@ -100,12 +100,11 @@ object CommentService {
     CommentSql.recentCommentTimes(author.value, at.minus(limit.window)).to[List].map(limit.decide(_, at))
   }
 
-  // None: the comment id is free.
+  // None: the comment id is free. Called only for a visible thread, under its lock.
   private def existingReply(
       id: CommentId,
       requested: CommentOrigin,
-      author: UserId,
-      threadVisible: Boolean
+      author: UserId
   ): ConnectionIO[Option[ReplyResult]] =
     CommentSql.commentOrigin(id.value).option.flatMap {
       case None      => none[ReplyResult].pure[ConnectionIO]
@@ -116,7 +115,7 @@ object CommentService {
           ThreadLoader.stored("body", CommentBody.from(row.body))
         )
         if (stored != requested) Option(ReplyResult.Conflict: ReplyResult).pure[ConnectionIO]
-        else if (threadVisible && row.status == CommentStatus.Visible.dbValue)
+        else if (row.status == CommentStatus.Visible.dbValue)
           replyView(id, author).map(v => Option(ReplyResult.Replayed(v): ReplyResult))
         else Option(ReplyResult.CommentGone: ReplyResult).pure[ConnectionIO]
     }

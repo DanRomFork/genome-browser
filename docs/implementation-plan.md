@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0, B1, B2, B3, B4 and B5 done. Next: B6.1.
+**Status:** P, B0, B1, B2, B3, B4 and B5 done; B6.1a done. Next: B6.1b.
 
 ## How the work runs
 
@@ -161,8 +161,13 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 ### B6 Backend wrap-up
 
-- **B6.1** Audit against the D29 critical cases, including the enrichments.
-- **B6.2** `seed-demo` with realistic example threads.
+- **B6.1** Audit against the D29 critical cases, including the enrichments:
+  - **B6.1a** Fix: a reply to a hidden or deleted thread answers 410 even when its id is taken by a different comment; the missing database-layer cases.
+  - **B6.1b** The missing HTTP-layer cases, and an auth matrix over every operation.
+- **B6.2** `seed-demo` with realistic example threads:
+  - **B6.2a** The pure parts: reading the annotation file, exon numbering, gene picks, the script and the plan.
+  - **B6.2b** The seeder, the command and its database-backed tests.
+- **B6.4** The server verifies a thread's feature context against the annotation and computes its label, exon numbering included, instead of storing the label the client sends.
 - **B6.3** *Aedes albopictus* import *(manual)*, on AalbF5 (GCF_035046485.1). Local only; never in CI.
 
 **Done when:** every critical case passes at the domain, DB and HTTP layers; the API is feature-complete for the prototype.

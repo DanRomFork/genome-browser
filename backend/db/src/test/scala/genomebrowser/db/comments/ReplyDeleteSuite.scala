@@ -172,7 +172,7 @@ class ReplyDeleteSuite extends DatabaseSuite {
     } yield assertEquals(res, ReplyResult.NotSignedIn)
   }
 
-  dbTest("reply ThreadGone on a hidden or deleted thread, whatever the body; known id too") { xa =>
+  dbTest("reply ThreadGone on a hidden or deleted thread, whatever the body; a replayed known id too") { xa =>
     for {
       st <- setup(xa)
       (e, ann, bob, th) = st
@@ -190,14 +190,63 @@ class ReplyDeleteSuite extends DatabaseSuite {
       a <- e.comments.reply(bob.id, hid.id, reqOf("x"))
       b <- e.comments.reply(bob.id, del.id, reqOf("x"))
       c <- e.comments.reply(ann.id, del.id, reqOf("y"))
+      // the known reply, exactly as created in `th`, replayed against the removed threads
+      d <- e.comments.reply(bob.id, hid.id, known)
+      f <- e.comments.reply(bob.id, del.id, known)
       n1 <- comments(e)
       inv <- e.invariants
     } yield {
-      assertEquals(List(a, b, c), List.fill(3)(ReplyResult.ThreadGone))
+      assertEquals(List(a, b, c, d, f), List.fill(5)(ReplyResult.ThreadGone))
       assertEquals(n0, n1)
       assertEquals(inv, Nil)
     }
   }
+
+  // B1: a removed thread (410) wins over a comment id that is taken by other content (409).
+  for (status <- List("hidden", "deleted"))
+    dbTest(s"reply into a $status thread with a taken comment id and different content is ThreadGone, not Conflict") {
+      xa =>
+        for {
+          st <- setup(xa)
+          (e, ann, bob, _) = st
+          other = newThread()
+          _ <- e.comments.createThread(ann.id, other)
+          inOther = reqOf("lives in a visible thread")
+          _ <- e.comments.reply(bob.id, other.id, inOther)
+          removed = newThread()
+          _ <- e.comments.createThread(ann.id, removed)
+          reply = reqOf("lives in the removed thread")
+          _ <- e.comments.reply(bob.id, removed.id, reply)
+          opening <- sql"SELECT id FROM comment WHERE thread_id = ${removed.id.value} ORDER BY seq LIMIT 1"
+            .query[UUID]
+            .unique
+            .transact(xa)
+          // remove the whole thread: both of its comments
+          _ <- status match {
+            case "hidden" => e.setStatus(CommentId(opening), "hidden") *> e.setStatus(reply.id, "hidden")
+            case _ => e.comments.deleteComment(ann.id, CommentId(opening)) *> e.comments.deleteComment(bob.id, reply.id)
+          }
+          threadStatus <- threadRow(e, removed.id).map(_.status)
+          n0 <- comments(e)
+          // (a) the id belongs to a comment in the same removed thread
+          sameThread <- e.comments.reply(bob.id, removed.id, reqOf("different content", reply.id.value))
+          sameThreadOpening <- e.comments.reply(bob.id, removed.id, reqOf("different content", opening))
+          otherAuthor <- e.comments.reply(ann.id, removed.id, reqOf("different content", reply.id.value))
+          // (b) the id belongs to a comment in another, visible thread
+          elsewhere <- e.comments.reply(bob.id, removed.id, reqOf("different content", inOther.id.value))
+          elsewhereSame <- e.comments.reply(bob.id, removed.id, inOther)
+          n1 <- comments(e)
+          inv <- e.invariants
+        } yield {
+          assertEquals(threadStatus, status)
+          assertEquals(
+            List(sameThread, sameThreadOpening, otherAuthor, elsewhere, elsewhereSame),
+            List.fill(5)(ReplyResult.ThreadGone)
+          )
+          assertEquals(n0, n1)
+          assertEquals(inv, Nil)
+        }
+    }
 
   dbTest("reply CommentGone: replay after the comment was deleted or hidden") { xa =>
     for {
@@ -295,6 +344,38 @@ class ReplyDeleteSuite extends DatabaseSuite {
     }
   }
 
+  dbTest("delete by a non-author: NotAuthor for a hidden and for an already deleted comment, nothing written") { xa =>
+    for {
+      st <- setup(xa)
+      (e, ann, bob, th) = st
+      hidden = reqOf("to be hidden")
+      gone = reqOf("to be deleted")
+      _ <- e.comments.reply(bob.id, th, hidden)
+      _ <- e.comments.reply(bob.id, th, gone)
+      _ <- e.setStatus(hidden.id, "hidden")
+      _ <- e.comments.deleteComment(bob.id, gone.id)
+      hiddenBefore <- commentRow(e, hidden.id)
+      goneBefore <- commentRow(e, gone.id)
+      threadBefore <- threadRow(e, th)
+      _ <- e.clock.advance(1.hour.toJava)
+      onHidden <- e.comments.deleteComment(ann.id, hidden.id)
+      onDeleted <- e.comments.deleteComment(ann.id, gone.id)
+      hiddenAfter <- commentRow(e, hidden.id)
+      goneAfter <- commentRow(e, gone.id)
+      threadAfter <- threadRow(e, th)
+      // the author still gets the real outcome
+      byAuthor <- e.comments.deleteComment(bob.id, gone.id)
+      inv <- e.invariants
+    } yield {
+      assertEquals((onHidden, onDeleted), (DeleteCommentResult.NotAuthor, DeleteCommentResult.NotAuthor))
+      assertEquals(hiddenAfter, hiddenBefore)
+      assertEquals(goneAfter, goneBefore)
+      assertEquals(threadAfter, threadBefore)
+      assertEquals(byAuthor, DeleteCommentResult.Deleted)
+      assertEquals(inv, Nil)
+    }
+  }
+
   dbTest("deleting the opening comment moves preview and author to the next visible comment") { xa =>
     for {
       st <- setup(xa)
@@ -346,7 +427,7 @@ class ReplyDeleteSuite extends DatabaseSuite {
       assertEquals(vis, List(false))
       assertEquals(shown, ThreadLookup.Gone)
       assertEquals(again, ReplyResult.ThreadGone)
-      assertEquals(replay, ReplyResult.CommentGone)
+      assertEquals(replay, ReplyResult.ThreadGone) // the removed thread wins over the removed comment
       assertEquals(inv, Nil)
     }
   }

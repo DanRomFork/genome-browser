@@ -383,6 +383,44 @@ class CommentsHttpSuite extends DatabaseSuite {
     }
   }
 
+  // B1: a removed thread (410) wins over a taken comment id with different content (409).
+  dbTest("PUT reply into a removed thread with a taken comment id and different content: 410, not 409") { xa =>
+    stack(xa).flatMap { case (s, th, opening) =>
+      val cid = newId()
+      for {
+        _ <- reply(s.app, th, cid, "lives in the visible thread", Some(s.bob._2.value))
+        removed = newId()
+        _ <- send(
+          s.app,
+          Method.PUT,
+          s"/api/v1/threads/$removed",
+          Some(threadBody("to be removed").noSpaces),
+          Some(Origin),
+          Some(s.ann._2.value)
+        )
+        removedOpening <- sql"SELECT id FROM comment WHERE thread_id = $removed".query[UUID].unique.transact(xa)
+        _ <- del(s.app, removedOpening, Some(s.ann._2.value))
+        n0 <- rows(xa)
+        // the id belongs to a comment in another thread, and to the removed thread's own opening comment
+        elsewhere <- reply(s.app, removed, cid, "different content", Some(s.bob._2.value))
+        own <- reply(s.app, removed, removedOpening, "different content", Some(s.bob._2.value))
+        n1 <- rows(xa)
+        sanity <- reply(s.app, th, cid, "different content", Some(s.bob._2.value))
+      } yield {
+        List(elsewhere, own).foreach { r =>
+          assertEquals(r.status, Status.Gone, r.text)
+          assertEquals(r.code, "gone")
+          assertEquals(r.message, Removed)
+          noNulls(r)
+        }
+        assertEquals(n0, n1)
+        // in a visible thread the same request is still a conflict
+        assertEquals(sanity.status, Status.Conflict, sanity.text)
+        assert(opening != cid)
+      }
+    }
+  }
+
   dbTest("a deleted account's comment: old session 401, another user 403") { xa =>
     stack(xa).flatMap { case (s, th, _) =>
       val cid = newId()

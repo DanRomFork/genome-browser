@@ -44,6 +44,7 @@ object ReplyResult {
   case object ThreadNotFound extends ReplyResult
   case object Conflict extends ReplyResult
   case object ThreadGone extends ReplyResult
+  // The id names a hidden or deleted comment in a visible thread; a removed thread is ThreadGone.
   case object CommentGone extends ReplyResult
   final case class RateLimited(retryAfterSeconds: Long) extends ReplyResult
 }

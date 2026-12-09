@@ -181,57 +181,72 @@ class AccountDeletionSuite extends DatabaseSuite {
     }
   }
 
-  dbTest("generic personal-data scan passes with threads, replies, a hidden and a deleted comment and feature labels") {
-    xa =>
-      val email = "scan.target@example.org"
-      val name = "Scanname Zyx"
-      for {
-        e <- env(xa)
-        u <- e.user(email, name)
-        bob <- e.user("bob@example.org", "Bob")
-        // Bodies and labels are the user's published text and are kept, so they must not contain the personal data.
-        t1 = newThread(start = 100, end = 200, body = "does this exon exist", feature = Some(Feature))
-        t2 = newThread(start = 300, end = 400, body = "second thread")
-        t3 = newThread(start = 500, end = 600, body = "third thread, soon removed")
-        _ <- e.comments.createThread(u._1.id, t1)
-        _ <- e.comments.createThread(u._1.id, t2)
-        _ <- e.comments.createThread(u._1.id, t3)
-        r1 = reply("my own reply")
-        hid = reply("will be hidden")
-        gone = reply("will be deleted")
-        _ <- e.comments.reply(u._1.id, t1.id, r1)
-        _ <- e.comments.reply(u._1.id, t1.id, hid)
-        _ <- e.comments.reply(u._1.id, t1.id, gone)
-        _ <- e.comments.reply(bob._1.id, t2.id, reply("bob answers"))
-        _ <- CommentAdmin.database[IO](xa, e.clock.now).hide(hid.id)
-        _ <- e.comments.deleteComment(u._1.id, gone.id)
-        op3 <- openingId(e, t3.id)
-        _ <- e.comments.deleteComment(u._1.id, op3)
-        del <- e.accounts.deleteAccount(au(u._1, u._2), Pw)
-        cols <- sql"""SELECT table_name, column_name FROM information_schema.columns
+  dbTest(
+    "generic personal-data scan passes with threads, replies, edits with history, a hidden and a deleted comment and feature labels"
+  ) { xa =>
+    val email = "scan.target@example.org"
+    val name = "Scanname Zyx"
+    for {
+      e <- env(xa)
+      u <- e.user(email, name)
+      bob <- e.user("bob@example.org", "Bob")
+      // Bodies and labels are the user's published text and are kept, so they must not contain the personal data.
+      t1 = newThread(start = 100, end = 200, body = "does this exon exist", feature = Some(Feature))
+      t2 = newThread(start = 300, end = 400, body = "second thread")
+      t3 = newThread(start = 500, end = 600, body = "third thread, soon removed")
+      _ <- e.comments.createThread(u._1.id, t1)
+      _ <- e.comments.createThread(u._1.id, t2)
+      _ <- e.comments.createThread(u._1.id, t3)
+      r1 = reply("my own reply")
+      hid = reply("will be hidden")
+      gone = reply("will be deleted")
+      _ <- e.comments.reply(u._1.id, t1.id, r1)
+      _ <- e.comments.reply(u._1.id, t1.id, hid)
+      _ <- e.comments.reply(u._1.id, t1.id, gone)
+      _ <- e.comments.reply(bob._1.id, t2.id, reply("bob answers"))
+      // two edits of one comment put rows into comment_revision
+      _ <- e.comments.editComment(u._1.id, r1.id, CommentEdit.from("my own reply, edited", 1).toOption.get)
+      _ <- e.comments.editComment(u._1.id, r1.id, CommentEdit.from("my own reply, edited again", 2).toOption.get)
+      revRows <- e.n("SELECT count(*) FROM comment_revision")
+      _ <- CommentAdmin.database[IO](xa, e.clock.now).hide(hid.id)
+      _ <- e.comments.deleteComment(u._1.id, gone.id)
+      op3 <- openingId(e, t3.id)
+      _ <- e.comments.deleteComment(u._1.id, op3)
+      del <- e.accounts.deleteAccount(au(u._1, u._2), Pw)
+      cols <- sql"""SELECT table_name, column_name FROM information_schema.columns
                       WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')"""
-          .query[(String, String)]
-          .to[List]
+        .query[(String, String)]
+        .to[List]
+        .transact(xa)
+      hits <- cols.traverse { case (t, c) =>
+        Fragment
+          .const(s"""SELECT count(*) FROM "$t" WHERE "$c" ILIKE '%scan.target%' OR "$c" ILIKE '%Scanname%'""")
+          .query[Long]
+          .unique
           .transact(xa)
-        hits <- cols.traverse { case (t, c) =>
-          Fragment
-            .const(s"""SELECT count(*) FROM "$t" WHERE "$c" ILIKE '%scan.target%' OR "$c" ILIKE '%Scanname%'""")
-            .query[Long]
-            .unique
-            .transact(xa)
-            .map(k => (t, c, k))
-        }
-        rows <- e.n("SELECT count(*) FROM comment")
-        d1 <- e.repo.thread(t1.id, None).map(found)
-        inv <- e.invariants
-      } yield {
-        assertEquals(del, DeleteAccountResult.Deleted)
-        val tables = cols.map(_._1).toSet
-        assert(Set("app_user", "comment", "thread").subsetOf(tables), tables.toString)
-        assertEquals(hits.filter(_._3 > 0), Nil)
-        assertEquals(rows, 7L) // nothing was removed with the account
-        assertEquals(d1.comments.flatMap(_.author).distinct, List(Author.DeletedUser))
-        assertEquals(inv, Nil)
+          .map(k => (t, c, k))
       }
+      rows <- e.n("SELECT count(*) FROM comment")
+      d1 <- e.repo.thread(t1.id, None).map(found)
+      history <- e.repo.revisions(r1.id)
+      inv <- e.invariants
+    } yield {
+      assertEquals(del, DeleteAccountResult.Deleted)
+      val tables = cols.map(_._1).toSet
+      assert(Set("app_user", "comment", "thread", "comment_revision").subsetOf(tables), tables.toString)
+      assertEquals(revRows, 2L)
+      history match {
+        case RevisionsLookup.Found(versions) =>
+          assertEquals(
+            versions.map(v => (v.revision.value, v.body.value)),
+            List((1, "my own reply"), (2, "my own reply, edited"), (3, "my own reply, edited again"))
+          )
+        case other => fail(s"expected Found, got $other")
+      }
+      assertEquals(hits.filter(_._3 > 0), Nil)
+      assertEquals(rows, 7L) // nothing was removed with the account
+      assertEquals(d1.comments.flatMap(_.author).distinct, List(Author.DeletedUser))
+      assertEquals(inv, Nil)
+    }
   }
 }

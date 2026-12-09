@@ -211,6 +211,7 @@ class EditCommentSuite extends DatabaseSuite {
       hiddenSame <- e.comments.editComment(bob.id, r2.id, edit("to hide", 1))
       // not the author of a removed comment: NotAuthor, not Gone
       notAuthorGone <- e.comments.editComment(ann.id, r1.id, edit("x", 1))
+      notAuthorHidden <- e.comments.editComment(ann.id, r2.id, edit("x", 1))
       inv <- e.invariants
     } yield {
       assertEquals(nobody, EditCommentResult.NotSignedIn)
@@ -219,6 +220,7 @@ class EditCommentSuite extends DatabaseSuite {
       assertEquals(notAuthorSame, EditCommentResult.NotAuthor)
       assertEquals(List(deleted, deletedStale, hidden, hiddenSame), List.fill(4)(EditCommentResult.Gone))
       assertEquals(notAuthorGone, EditCommentResult.NotAuthor)
+      assertEquals(notAuthorHidden, EditCommentResult.NotAuthor)
       assertEquals(inv, Nil)
     }
   }

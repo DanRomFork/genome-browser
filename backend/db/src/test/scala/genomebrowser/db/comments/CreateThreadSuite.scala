@@ -192,6 +192,51 @@ class CreateThreadSuite extends DatabaseSuite {
     }
   }
 
+  // G-DB3: an opener deleted by its author, while a visible reply keeps the thread visible, still replays.
+  for (editFirst <- List(false, true))
+    dbTest(s"replay after the opener was ${if (editFirst) "edited and then " else ""}deleted by its author") { xa =>
+      for {
+        e <- env(xa)
+        ann <- e.user("ann@example.org", "Ann")
+        bob <- e.user("bob@example.org", "Bob")
+        req = newThread(body = "original opener")
+        opening <- e.comments.createThread(ann._1.id, req).map(created).map(_.comments.head.id)
+        _ <- e.addComment(req.id, bob._1.id, "a visible reply")
+        _ <-
+          if (editFirst)
+            e.comments
+              .editComment(
+                ann._1.id,
+                opening,
+                CommentEdit.from("edited opener", 1).fold(es => fail(es.toString), identity)
+              )
+              .void
+          else IO.unit
+        _ <- e.comments.deleteComment(ann._1.id, opening)
+        before <- rows(e)
+        threadBefore <- sql"SELECT status, comment_count, preview FROM thread WHERE id = ${req.id.value}"
+          .query[(String, Int, Option[String])]
+          .unique
+          .transact(xa)
+        replay <- e.comments.createThread(ann._1.id, req)
+        newText <- e.comments.createThread(ann._1.id, newThread(id = req.id.value, body = "edited opener"))
+        after <- rows(e)
+        inv <- e.invariants
+      } yield {
+        assertEquals(threadBefore, ("visible", 1, Some("a visible reply")))
+        replay match {
+          case CreateThreadResult.Replayed(d) =>
+            assertEquals(d.comments.map(_.status), List(CommentStatus.Deleted, CommentStatus.Visible))
+            assertEquals(d.comments.head.body, None)
+            assertEquals(d.comments.map(_.body.map(_.value)).last, Some("a visible reply"))
+          case other => fail(s"expected Replayed, got $other")
+        }
+        assertEquals(newText, CreateThreadResult.Conflict)
+        assertEquals(before, after)
+        assertEquals(inv, Nil)
+      }
+    }
+
   // Each variant of the origin, with the expected outcome of replaying the base request with that variant.
   private def replayed(r: CreateThreadResult) = r.isInstanceOf[CreateThreadResult.Replayed]
 
