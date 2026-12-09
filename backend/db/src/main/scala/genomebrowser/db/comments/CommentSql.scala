@@ -21,8 +21,7 @@ private[db] object CommentSql {
       end: Long,
       featureSet: Option[String],
       featureId: Option[String],
-      featureType: Option[String],
-      featureLabel: Option[String],
+      featurePart: Option[String],
       body: String
   )
 
@@ -43,7 +42,7 @@ private[db] object CommentSql {
       end: Long,
       featureSet: Option[String],
       featureId: Option[String],
-      featureType: Option[String],
+      featurePart: Option[String],
       featureLabel: Option[String],
       commentCount: Int,
       createdAt: Instant,
@@ -102,7 +101,7 @@ private[db] object CommentSql {
   // The thread as created: its original anchor and its opening comment.
   def threadOrigin(id: UUID): Query0[OriginRow] =
     sql"""SELECT t.status, t.created_by, asm.accession, s.name, lower(a.span), upper(a.span),
-                 aset.slug, t.feature_id, t.feature_type, t.feature_label,
+                 aset.slug, t.feature_id, t.feature_part,
                  (SELECT COALESCE(r.body, c.body) FROM comment c
                   LEFT JOIN comment_revision r ON r.comment_id = c.id AND r.revision = 1
                   WHERE c.thread_id = t.id ORDER BY c.seq LIMIT 1)
@@ -120,13 +119,13 @@ private[db] object CommentSql {
       preview: String,
       featureSetId: Option[Long],
       featureId: Option[String],
-      featureType: Option[String],
+      featurePart: Option[String],
       featureLabel: Option[String]
   ): Update0 =
     sql"""INSERT INTO thread (id, created_by, created_at, last_activity_at, status, comment_count, preview,
-                              preview_author_id, feature_set_id, feature_id, feature_type, feature_label)
+                              preview_author_id, feature_set_id, feature_id, feature_part, feature_label)
           VALUES ($id, $createdBy, $now, $now, 'visible', 1, $preview, $createdBy,
-                  $featureSetId, $featureId, $featureType, $featureLabel)
+                  $featureSetId, $featureId, $featurePart, $featureLabel)
           ON CONFLICT (id) DO NOTHING""".update
 
   def insertAnchor(threadId: UUID, assemblyId: Long, sequenceId: Long, start: Long, end: Long, now: Instant): Update0 =
@@ -216,7 +215,7 @@ private[db] object CommentSql {
   // assembly the thread was created on. A thread without comments yields one row with no comment.
   def threadRows(id: UUID): Query0[(HeaderRow, Option[CommentRow])] =
     sql"""SELECT t.status, asm.accession, s.name, lower(a.span), upper(a.span),
-                 aset.slug, t.feature_id, t.feature_type, t.feature_label,
+                 aset.slug, t.feature_id, t.feature_part, t.feature_label,
                  t.comment_count, t.created_at, t.last_activity_at,
                  c.id, c.author_id, u.status, u.display_name, c.body, c.status, c.revision, c.edited_at, c.created_at
           FROM thread t

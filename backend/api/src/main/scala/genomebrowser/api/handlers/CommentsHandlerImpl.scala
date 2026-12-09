@@ -79,7 +79,7 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
           body.start,
           body.end,
           body.body,
-          body.featureContext.map(f => (f.annotationSetId, f.featureId, f.featureType, f.label))
+          body.featureContext.map(f => (f.annotationSetId, f.featureId, f.part.value))
         ) match {
           case Left(errors) =>
             (respond.BadRequest(
@@ -100,6 +100,13 @@ final class CommentsHandlerImpl[F[_]: Monad](service: CommentService[F], repo: C
               case CreateThreadResult.Gone => respond.Gone(ApiErrors.body(ErrorCode.members.Gone, ThreadRemoved))
               case CreateThreadResult.RateLimited(retryAfter) =>
                 respond.TooManyRequests(rateLimited, retryAfter.toString)
+              case CreateThreadResult.AnnotationUnavailable(set) =>
+                respond.ServiceUnavailable(
+                  ApiErrors.body(
+                    ErrorCode.members.Unavailable,
+                    s"The annotation for ${set.value} is not available; try again later"
+                  )
+                )
             }
         }
     }

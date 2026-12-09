@@ -94,24 +94,6 @@ class CreateThreadSuite extends DatabaseSuite {
     }
   }
 
-  dbTest("feature context is stored in the four columns and the label is stripped") { xa =>
-    for {
-      e <- env(xa)
-      us <- e.user("ann@example.org")
-      (u, _) = us
-      req = newThread(feature = Some((Set1, "exon-XM_1-3", "exon", "  exon 3 of XM_1  ")))
-      d <- e.comments.createThread(u.id, req).map(created)
-      cols <- sql"""SELECT aset.slug, t.feature_id, t.feature_type, t.feature_label
-                    FROM thread t JOIN annotation_set aset ON aset.id = t.feature_set_id WHERE t.id = ${req.id.value}"""
-        .query[(String, String, String, String)]
-        .unique
-        .transact(xa)
-    } yield {
-      assertEquals(cols, (Set1, "exon-XM_1-3", "exon", "exon 3 of XM_1"))
-      assertEquals(d.featureContext, req.featureContext)
-    }
-  }
-
   dbTest("single-base and last-base spans are accepted") { xa =>
     for {
       e <- env(xa)
@@ -139,12 +121,12 @@ class CreateThreadSuite extends DatabaseSuite {
     ("unknown sequence", newThread(sequence = "nope"), "No sequence named nope on this assembly"),
     (
       "unknown annotation set",
-      newThread(feature = Some(("nope", "f", "exon", "label"))),
+      newThread(feature = Some(("nope", "f", "exon"))),
       "No annotation set nope on this assembly"
     ),
     (
       "annotation set of another assembly",
-      newThread(feature = Some((OtherSet, "f", "exon", "label"))),
+      newThread(feature = Some((OtherSet, "f", "exon"))),
       s"No annotation set $OtherSet on this assembly"
     )
   )
@@ -265,7 +247,6 @@ class CreateThreadSuite extends DatabaseSuite {
         ("body whitespace collapsed", u.id, newThread(id = id, body = "Hello world \n"), false),
         ("body case", u.id, newThread(id = id, body = "hello  world \n"), false),
         ("body extra char", u.id, newThread(id = id, body = "Hello  world \n."), false),
-        ("feature added", u.id, newThread(id = id, body = "Hello  world \n", feature = Some(Feature)), false),
         ("another author", bob._1.id, base, false)
       )
       results <- variants.traverse { case (name, who, req, expectReplay) =>
@@ -278,35 +259,6 @@ class CreateThreadSuite extends DatabaseSuite {
         else assertEquals(r, CreateThreadResult.Conflict, name)
       }
       assertEquals(counts, (1L, 1L, 1L))
-    }
-  }
-
-  dbTest("same body with a feature context: each feature field matters, label whitespace does not") { xa =>
-    for {
-      e <- env(xa)
-      us <- e.user("ann@example.org")
-      (u, _) = us
-      id = UUID.randomUUID()
-      f = Feature
-      base = newThread(id = id, feature = Some(f))
-      _ <- e.comments.createThread(u.id, base).map(created)
-      variants = List[(String, Option[(String, String, String, String)], Boolean)](
-        ("identical", Some(f), true),
-        ("padded label", Some(f.copy(_4 = "  " + f._4 + "\t")), true),
-        ("label", Some(f.copy(_4 = f._4 + "!")), false),
-        ("feature id", Some(f.copy(_2 = "exon-XM_1-4")), false),
-        ("feature type", Some(f.copy(_3 = "CDS")), false),
-        ("annotation set", Some(f.copy(_1 = OtherSet)), false),
-        ("feature removed", None, false)
-      )
-      results <- variants.traverse { case (name, feature, expectReplay) =>
-        e.comments.createThread(u.id, newThread(id = id, feature = feature)).map(r => (name, r, expectReplay))
-      }
-    } yield results.foreach { case (name, r, expectReplay) =>
-      // OtherSet is not on the first assembly: that is Invalid, which is still not a replay.
-      if (name == "annotation set") assert(r.isInstanceOf[CreateThreadResult.Invalid], s"$name: $r")
-      else if (expectReplay) assert(replayed(r), s"$name: expected Replayed, got $r")
-      else assertEquals(r, CreateThreadResult.Conflict, name)
     }
   }
 

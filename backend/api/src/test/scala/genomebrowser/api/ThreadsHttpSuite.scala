@@ -63,16 +63,19 @@ class ThreadsHttpSuite extends DatabaseSuite {
 
   private def feature(
       set: String = Set1,
-      id: String = "exon-XM_1-3",
-      tpe: String = "exon",
-      label: String = "exon 3 of XM_1"
+      id: String = "rna-XM_900001.1",
+      part: String = "exon"
   ): Json =
     Json.obj(
       "annotation_set_id" -> Json.fromString(set),
       "feature_id" -> Json.fromString(id),
-      "feature_type" -> Json.fromString(tpe),
-      "label" -> Json.fromString(label)
+      "part" -> Json.fromString(part)
     )
+
+  // Exon 2 of rna-XM_900001.1 in the tiny annotation.
+  private val ExonStart = 600L
+  private val ExonEnd = 800L
+  private val ExonLabel = "exon 2 of transcript XM_900001.1 (gene orxA)"
 
   private def send(
       app: HttpApp[IO],
@@ -167,7 +170,7 @@ class ThreadsHttpSuite extends DatabaseSuite {
   dbTest("PUT 201 with the full Thread body; same request again 200 with an identical body; one set of rows") { xa =>
     stack(xa).flatMap { s =>
       val id = newId()
-      val req = body(sequence = "chr1", feature = Some(feature()))
+      val req = body(sequence = "chr1", start = ExonStart, end = ExonEnd, feature = Some(feature()))
       for {
         r1 <- put(s.app, id, req, Some(s.ann._2.value))
         r2 <- put(s.app, id, req, Some(s.ann._2.value))
@@ -180,9 +183,11 @@ class ThreadsHttpSuite extends DatabaseSuite {
         assertEquals(c.get[String]("id"), Right(id.toString))
         assertEquals(c.get[String]("assembly"), Right(Asm))
         assertEquals(c.get[String]("sequence"), Right(Seq1)) // alias resolved to the canonical name
-        assertEquals((c.get[Long]("start"), c.get[Long]("end")), (Right(100L), Right(200L)))
+        assertEquals((c.get[Long]("start"), c.get[Long]("end")), (Right(ExonStart), Right(ExonEnd)))
         assertEquals(c.get[Int]("comment_count"), Right(1))
-        assertEquals(c.downField("feature_context").get[String]("label"), Right("exon 3 of XM_1"))
+        assertEquals(c.downField("feature_context").get[String]("label"), Right(ExonLabel))
+        assertEquals(c.downField("feature_context").get[String]("part"), Right("exon"))
+        assertEquals(c.downField("feature_context").get[String]("feature_id"), Right("rna-XM_900001.1"))
         assertEquals(c.downField("feature_context").get[String]("annotation_set_id"), Right(Set1))
         val first = authors(j).head.hcursor
         assertEquals(first.get[String]("status"), Right("visible"))
@@ -222,11 +227,16 @@ class ThreadsHttpSuite extends DatabaseSuite {
     stack(xa).flatMap { s =>
       val id = newId()
       for {
-        _ <- put(s.app, id, body(), Some(s.ann._2.value))
-        c1 <- put(s.app, id, body(text = "changed"), Some(s.ann._2.value))
-        c2 <- put(s.app, id, body(end = 201), Some(s.ann._2.value))
-        c3 <- put(s.app, id, body(feature = Some(feature())), Some(s.ann._2.value))
-        c4 <- put(s.app, id, body(), Some(s.bob._2.value)) // another author
+        _ <- put(s.app, id, body(start = ExonStart, end = ExonEnd), Some(s.ann._2.value))
+        c1 <- put(s.app, id, body(start = ExonStart, end = ExonEnd, text = "changed"), Some(s.ann._2.value))
+        c2 <- put(s.app, id, body(start = ExonStart, end = ExonEnd + 1), Some(s.ann._2.value))
+        c3 <- put(
+          s.app,
+          id,
+          body(start = ExonStart, end = ExonEnd, feature = Some(feature())),
+          Some(s.ann._2.value)
+        )
+        c4 <- put(s.app, id, body(start = ExonStart, end = ExonEnd), Some(s.bob._2.value)) // another author
         n <- counts(xa)
       } yield {
         List(c1, c2, c3, c4).foreach { c =>
@@ -256,37 +266,35 @@ class ThreadsHttpSuite extends DatabaseSuite {
     }
   }
 
-  dbTest("PUT replay: the alias or the canonical name gives 200 and an identical body; a changed label is 409") { xa =>
-    stack(xa).flatMap { s =>
-      val id = newId()
-      val first = body(sequence = "chr1", feature = Some(feature(label = "exon 3 of XM_1")))
-      for {
-        r1 <- put(s.app, id, first, Some(s.ann._2.value))
-        canonical <- put(s.app, id, body(sequence = Seq1, feature = Some(feature())), Some(s.ann._2.value))
-        padded <- put(
-          s.app,
-          id,
-          body(sequence = "chr1", feature = Some(feature(label = "  exon 3 of XM_1 \t"))),
-          Some(s.ann._2.value)
-        )
-        other <- put(
-          s.app,
-          id,
-          body(sequence = "chr1", feature = Some(feature(label = "exon 4 of XM_1"))),
-          Some(s.ann._2.value)
-        )
-        n <- counts(xa)
-      } yield {
-        assertEquals(r1.status, Status.Created, r1.text)
-        List(canonical, padded).foreach { r =>
-          assertEquals(r.status, Status.Ok, r.text)
-          assertEquals(r.text, r1.text)
+  dbTest("PUT replay: the alias or the canonical name gives 200 and an identical body; dropping the feature is 409") {
+    xa =>
+      stack(xa).flatMap { s =>
+        val id = newId()
+        val first = body(sequence = "chr1", start = ExonStart, end = ExonEnd, feature = Some(feature()))
+        for {
+          r1 <- put(s.app, id, first, Some(s.ann._2.value))
+          canonical <- put(
+            s.app,
+            id,
+            body(sequence = Seq1, start = ExonStart, end = ExonEnd, feature = Some(feature())),
+            Some(s.ann._2.value)
+          )
+          other <- put(
+            s.app,
+            id,
+            body(sequence = "chr1", start = ExonStart, end = ExonEnd),
+            Some(s.ann._2.value)
+          )
+          n <- counts(xa)
+        } yield {
+          assertEquals(r1.status, Status.Created, r1.text)
+          assertEquals(canonical.status, Status.Ok, canonical.text)
+          assertEquals(canonical.text, r1.text)
+          assertEquals(other.status, Status.Conflict, other.text)
+          assertEquals(other.code, "conflict")
+          assertEquals(n, (1L, 1L, 1L))
         }
-        assertEquals(other.status, Status.Conflict, other.text)
-        assertEquals(other.code, "conflict")
-        assertEquals(n, (1L, 1L, 1L))
       }
-    }
   }
 
   dbTest("PUT or GET on a hidden or deleted thread is 410 with the same message") { xa =>
@@ -351,7 +359,6 @@ class ThreadsHttpSuite extends DatabaseSuite {
       "body must not contain control characters other than tab and line breaks, or unpaired surrogates"
     ),
     ("empty feature id", body(feature = Some(feature(id = ""))), "feature_context.feature_id"),
-    ("blank label", body(feature = Some(feature(label = ""))), "feature_context.label"),
     ("end past the sequence", body(start = 0, end = 5001), "end 5001 is beyond the sequence length 5000"),
     ("negative start", body(start = -1, end = 10), "start must be >= 0, got -1"),
     ("empty span", body(start = 10, end = 10), "start must be less than end, got start=10 end=10"),

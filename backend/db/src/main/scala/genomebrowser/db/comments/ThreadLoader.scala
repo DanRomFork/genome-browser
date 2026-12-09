@@ -17,10 +17,13 @@ private[comments] object ThreadLoader {
   def featureContext(
       set: Option[String],
       id: Option[String],
-      tpe: Option[String],
+      part: Option[String],
       label: Option[String]
   ): Option[FeatureContext] =
-    (set, id, tpe, label).mapN(FeatureContext.from(_, _, _, _)).map(stored("feature context", _))
+    (set, id, part, label).mapN(FeatureContext.from(_, _, _, _)).map(stored("feature context", _))
+
+  def claim(set: Option[String], id: Option[String], part: Option[String]): Option[FeatureClaim] =
+    (set, id, part).mapN(FeatureClaim.from(_, _, _)).map(stored("feature claim", _))
 
   def origin(row: CommentSql.OriginRow): ThreadOrigin =
     ThreadOrigin(
@@ -29,7 +32,7 @@ private[comments] object ThreadLoader {
       stored("sequence name", SequenceName.from(row.sequence)),
       stored("span", Span.from(row.start, row.end)),
       stored("body", CommentBody.from(row.body)),
-      featureContext(row.featureSet, row.featureId, row.featureType, row.featureLabel)
+      claim(row.featureSet, row.featureId, row.featurePart)
     )
 
   final case class Loaded(header: CommentSql.HeaderRow, comments: List[CommentSql.CommentRow])
@@ -52,7 +55,7 @@ private[comments] object ThreadLoader {
       stored("accession", Accession.from(header.accession)),
       stored("sequence name", SequenceName.from(header.sequence)),
       stored("span", Span.from(header.start, header.end)),
-      featureContext(header.featureSet, header.featureId, header.featureType, header.featureLabel),
+      featureContext(header.featureSet, header.featureId, header.featurePart, header.featureLabel),
       header.commentCount,
       header.createdAt,
       header.lastActivityAt,

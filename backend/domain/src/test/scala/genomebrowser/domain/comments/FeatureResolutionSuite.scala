@@ -21,9 +21,9 @@ class FeatureResolutionSuite extends FunSuite {
       sequence: String,
       span: Span
   ): Either[FeatureMismatch, String] =
-    FeatureResolution.resolve(index, claim(id, part), seq(sequence), span).map { case (c, label) =>
-      assertEquals(c, claim(id, part))
-      label
+    FeatureResolution.resolve(index, claim(id, part), seq(sequence), span).map { ctx =>
+      assertEquals(ctx.claim, claim(id, part))
+      ctx.label
     }
 
   private def tiny(id: String, part: String, start: Long, end: Long, sequence: String = Chr1) =

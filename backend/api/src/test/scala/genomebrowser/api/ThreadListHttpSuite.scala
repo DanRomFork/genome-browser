@@ -78,9 +78,8 @@ class ThreadListHttpSuite extends DatabaseSuite {
     ) ++ Option.when(feature)(
       "feature_context" -> Json.obj(
         "annotation_set_id" -> Json.fromString("ncbi-refseq-test1"),
-        "feature_id" -> Json.fromString("exon-XM_1-3"),
-        "feature_type" -> Json.fromString("exon"),
-        "label" -> Json.fromString("exon 3 of XM_1")
+        "feature_id" -> Json.fromString("rna-XM_900001.1"),
+        "part" -> Json.fromString("exon")
       )
     )
     val req = Request[IO](Method.PUT, Uri.unsafeFromString(s"/api/v1/threads/${UUID.randomUUID()}"))
@@ -123,8 +122,8 @@ class ThreadListHttpSuite extends DatabaseSuite {
     stack(xa).flatMap { s =>
       for {
         empty <- get(s.app, threads())
-        _ <- create(s, 100, 200, text = "  Is this\n exon real?  ", feature = true)
-        _ <- create(s, 300, 400)
+        _ <- create(s, 600, 800, text = "  Is this\n exon real?  ", feature = true)
+        _ <- create(s, 900, 1000)
         r <- get(s.app, threads())
       } yield {
         assertEquals(empty.status, Status.Ok, empty.text)
@@ -136,12 +135,12 @@ class ThreadListHttpSuite extends DatabaseSuite {
         val ts = arr(r.json, "threads").sortBy(_.hcursor.get[Long]("start").toOption.get).reverse
         assertEquals(ts.size, 2)
         val first = ts(0).hcursor
-        assertEquals((first.get[Long]("start"), first.get[Long]("end")), (Right(300L), Right(400L)))
+        assertEquals((first.get[Long]("start"), first.get[Long]("end")), (Right(900L), Right(1000L)))
         assert(ts(0).asObject.get("feature_label").isEmpty)
         val second = ts(1).hcursor
         assertEquals(second.get[String]("sequence"), Right(Seq1))
         assertEquals(second.get[String]("preview"), Right("Is this exon real?"))
-        assertEquals(second.get[String]("feature_label"), Right("exon 3 of XM_1"))
+        assertEquals(second.get[String]("feature_label"), Right("exon 2 of transcript XM_900001.1 (gene orxA)"))
         assertEquals(second.get[Int]("comment_count"), Right(1))
         assertEquals(second.downField("author").get[String]("display_name"), Right("Ann"))
       }

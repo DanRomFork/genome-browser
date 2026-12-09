@@ -202,7 +202,10 @@ class ThreadListSuite extends DatabaseSuite with IOChecker {
       e <- env(xa)
       a <- e.user("ann@example.org", "Ann")
       b <- e.user("bob@example.org", "Bob")
-      r1 <- e.comments.createThread(a._1.id, newThread(body = "  Is this\n exon real?  ", feature = Some(Feature)))
+      r1 <- e.comments.createThread(
+        a._1.id,
+        newThread(start = FeatureStart, end = FeatureEnd, body = "  Is this\n exon real?  ", feature = Some(Feature))
+      )
       _ <- e.clock.advance(java.time.Duration.ofMinutes(1))
       r2 <- e.comments.createThread(b._1.id, newThread(start = 300, end = 400, body = "plain"))
       before <- list(e).map(page)
@@ -215,8 +218,11 @@ class ThreadListSuite extends DatabaseSuite with IOChecker {
       assert(r1.isInstanceOf[CreateThreadResult.Created] && r2.isInstanceOf[CreateThreadResult.Created])
       assertEquals(before.threads.map(_.preview), List("plain", "Is this exon real?"))
       assertEquals(before.threads.map(_.author), List(Author.Named(b._1.displayName), Author.Named(a._1.displayName)))
-      assertEquals(before.threads.map(_.featureLabel), List(None, Some("exon 3 of XM_1")))
-      assertEquals(before.threads.map(x => (x.sequence.value, x.span.start, x.span.end)).last, (Seq1, 100L, 200L))
+      assertEquals(before.threads.map(_.featureLabel), List(None, Some(Exon2Label)))
+      assertEquals(
+        before.threads.map(x => (x.sequence.value, x.span.start, x.span.end)).last,
+        (Seq1, FeatureStart, FeatureEnd)
+      )
       assertEquals(del, DeleteAccountResult.Deleted)
       assertEquals(after.threads.map(_.author), List(Author.DeletedUser, Author.Named(a._1.displayName)))
       assertEquals(after.threads.map(_.preview), List("plain", "Is this exon real?"))

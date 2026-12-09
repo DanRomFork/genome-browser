@@ -1,5 +1,6 @@
 package genomebrowser.db.comments
 
+import genomebrowser.domain.catalog.AnnotationSetId
 import genomebrowser.domain.comments.{
   CommentRevision,
   CommentView,
@@ -19,6 +20,7 @@ object CreateThreadResult {
   case object Conflict extends CreateThreadResult
   case object Gone extends CreateThreadResult
   final case class RateLimited(retryAfterSeconds: Long) extends CreateThreadResult
+  final case class AnnotationUnavailable(set: AnnotationSetId) extends CreateThreadResult
 }
 
 sealed trait ThreadLookup

@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0, B1, B2, B3, B4 and B5 done; B6.1, B6.4a and B6.4b done. Next: B6.4c.
+**Status:** P, B0, B1, B2, B3, B4, B5, B6.1 and B6.4 done. Next: B6.2a.
 
 ## How the work runs
 
@@ -167,7 +167,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **B6.4** The server verifies a thread's feature context against the annotation and computes its label, exon numbering included, instead of storing the label the client sends (done before B6.2, which reuses its annotation reader):
   - **B6.4a** Domain: reading GFF3 lines, the annotation index, exon numbering from the 5′ end on both strands, resolving a feature claim to a label. No behaviour change.
   - **B6.4b** Reading annotation files and caching the index per set (`DATA_DIR`, warm-up at startup, read-only data mount in Compose).
-  - **B6.4c** The contract change through every layer: `part` replaces the client's label and type in `feature_context`; migration V5 clears unchecked feature contexts; 400 on a mismatch, 503 when the annotation can't be read.
+  - **B6.4c** The contract change through every layer: `feature_context` is `{annotation_set_id, feature_id, part}`, and the server computes the label; migration V5 clears unchecked feature contexts; 400 on a mismatch, 503 when the annotation can't be read (D37).
 - **B6.2** `seed-demo` with realistic example threads:
   - **B6.2a** The pure parts: gene picks, the script and the plan, built on the B6.4 annotation index.
   - **B6.2b** The seeder, the command and its database-backed tests.
@@ -207,10 +207,10 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### F3 Comments UI
 
 - **F3.1** API seam: a `CommentsApi` interface injected through React context.
-- **F3.2** Marker track plugin: adapter, density bins, exon labels.
+- **F3.2** Marker track plugin: adapter, density bins, marker labels from `feature_label`.
 - **F3.3** Own side panel, read-only (D30).
 - **F3.4** Rubber-band create ("comment on this range").
-- **F3.5** Right-click create ("comment on this feature"), with exon numbering from the 5′ end.
+- **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). First confirm that `feature.get('id')` returns the GFF3 `ID` in the pinned JBrowse version (the spike found `id()` is adapter-generated). If the click can't tell which transcript it hit, send part `gene`.
 - **F3.6** Reply and delete own comment.
 - **F3.7** Permalink route `/t/{id}`.
 - **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400").

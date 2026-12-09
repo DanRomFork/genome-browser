@@ -10,9 +10,9 @@ class FeatureContextSuite extends FunSuite {
 
   test("a valid context is built and exposes its parts") {
     val c = from(ok).fold(e => fail(e.toString), identity)
-    assertEquals(c.annotationSet.value, "ncbi-refseq-test1")
-    assertEquals(c.featureId, "exon-XM_1-3")
-    assertEquals(c.featureType, "exon")
+    assertEquals(c.claim.annotationSet.value, "ncbi-refseq-test1")
+    assertEquals(c.claim.featureId, "exon-XM_1-3")
+    assertEquals(c.claim.part, FeaturePart.Exon)
     assertEquals(c.label, "exon 3")
   }
 
@@ -54,11 +54,9 @@ class FeatureContextSuite extends FunSuite {
     assertEquals(fields(from(ok.copy(_2 = "a\n"))), List("feature_id"))
   }
 
-  test("feature_type limits: 1 and 64 ok, 65 and empty rejected") {
-    assert(from(ok.copy(_3 = "t" * 64)).isRight)
-    assertEquals(fields(from(ok.copy(_3 = "t" * 65))), List("feature_type"))
-    assertEquals(fields(from(ok.copy(_3 = ""))), List("feature_type"))
-    assertEquals(fields(from(ok.copy(_3 = "a b"))), List("feature_type"))
+  test("part: only the four known parts are accepted") {
+    List("gene", "transcript", "exon", "intron").foreach(p => assert(from(ok.copy(_3 = p)).isRight, p))
+    List("mRNA", "", "Exon", "cds").foreach(p => assertEquals(fields(from(ok.copy(_3 = p))), List("part"), p))
   }
 
   test("annotation set id: 'sequence', uppercase, empty, too long rejected") {
@@ -73,9 +71,9 @@ class FeatureContextSuite extends FunSuite {
   test("all errors are collected in field order") {
     assertEquals(
       fields(from(("SEQUENCE", "", "", ""))),
-      List("annotation_set_id", "feature_id", "feature_type", "label")
+      List("annotation_set_id", "feature_id", "part", "label")
     )
-    assertEquals(fields(from(("sequence", ok._2, "bad type", ok._4))), List("annotation_set_id", "feature_type"))
+    assertEquals(fields(from(("sequence", ok._2, "bad part", ok._4))), List("annotation_set_id", "part"))
   }
 
   test("error messages name the field") {

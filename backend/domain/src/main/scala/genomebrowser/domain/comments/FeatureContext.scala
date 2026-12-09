@@ -1,45 +1,18 @@
 package genomebrowser.domain.comments
 
-import genomebrowser.domain.catalog.AnnotationSetId
-
-/** The annotation feature a thread was started on. */
-final case class FeatureContext private (
-    annotationSet: AnnotationSetId,
-    featureId: String,
-    featureType: String,
-    label: String
-)
+/** The annotation feature a thread was started on, with the label the server computed for it. */
+final case class FeatureContext private (claim: FeatureClaim, label: String)
 
 object FeatureContext {
-  private val FeatureIdPattern = "^[!-~]{1,255}$".r
-  private val FeatureTypePattern = "^[!-~]{1,64}$".r
 
-  /** Validates every field and reports all failures. The label is stripped. */
+  /** Stored rows: validates every field and reports all failures. The label is stripped. */
   def from(
       annotationSetId: String,
       featureId: String,
-      featureType: String,
+      part: String,
       label: String
   ): Either[List[CommentError], FeatureContext] = {
-    val set = AnnotationSetId
-      .from(annotationSetId)
-      .left
-      .map(_ =>
-        CommentError.InvalidFeatureContext(
-          "annotation_set_id",
-          s"must match ${AnnotationSetId.Pattern} and not be '${AnnotationSetId.Reserved}'"
-        )
-      )
-    val id = Either.cond(
-      FeatureIdPattern.matches(featureId),
-      featureId,
-      CommentError.InvalidFeatureContext("feature_id", "must be 1 to 255 printable ASCII characters without spaces")
-    )
-    val tpe = Either.cond(
-      FeatureTypePattern.matches(featureType),
-      featureType,
-      CommentError.InvalidFeatureContext("feature_type", "must be 1 to 64 printable ASCII characters without spaces")
-    )
+    val claim = FeatureClaim.from(annotationSetId, featureId, part)
     val stripped = label.strip()
     val length = stripped.codePointCount(0, stripped.length)
     val lbl: Either[CommentError, String] =
@@ -48,11 +21,14 @@ object FeatureContext {
       else if (stripped.codePoints().anyMatch(isForbidden))
         Left(CommentError.InvalidFeatureContext("label", "must not contain control or line separator characters"))
       else Right(stripped)
-    (set, id, tpe, lbl) match {
-      case (Right(s), Right(i), Right(t), Right(l)) => Right(new FeatureContext(s, i, t, l))
-      case _ => Left(List(set, id, tpe, lbl).collect { case Left(error) => error })
+    (claim, lbl) match {
+      case (Right(c), Right(l)) => Right(new FeatureContext(c, l))
+      case _                    => Left(claim.left.getOrElse(Nil) ++ lbl.left.toOption.toList)
     }
   }
+
+  private[comments] def resolved(claim: FeatureClaim, label: String): FeatureContext =
+    new FeatureContext(claim, label)
 
   private def isForbidden(cp: Int): Boolean = {
     val t = Character.getType(cp)

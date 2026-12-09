@@ -191,7 +191,7 @@ class AccountDeletionSuite extends DatabaseSuite {
       u <- e.user(email, name)
       bob <- e.user("bob@example.org", "Bob")
       // Bodies and labels are the user's published text and are kept, so they must not contain the personal data.
-      t1 = newThread(start = 100, end = 200, body = "does this exon exist", feature = Some(Feature))
+      t1 = newThread(start = FeatureStart, end = FeatureEnd, body = "does this exon exist", feature = Some(Feature))
       t2 = newThread(start = 300, end = 400, body = "second thread")
       t3 = newThread(start = 500, end = 600, body = "third thread, soon removed")
       _ <- e.comments.createThread(u._1.id, t1)

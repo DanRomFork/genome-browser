@@ -13,7 +13,7 @@ object FeatureResolution {
       claim: FeatureClaim,
       sequence: SequenceName,
       span: Span
-  ): Either[FeatureMismatch, (FeatureClaim, String)] = {
+  ): Either[FeatureMismatch, FeatureContext] = {
     val id = claim.featureId
     val label = claim.part match {
       case FeaturePart.Gene =>
@@ -33,7 +33,7 @@ object FeatureResolution {
           case Some(h) => resolveHost(h, part, sequence, span)
         }
     }
-    label.map(l => (claim, l))
+    label.map(FeatureContext.resolved(claim, _))
   }
 
   private def resolveHost(

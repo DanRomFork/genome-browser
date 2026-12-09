@@ -11,7 +11,7 @@ final case class ThreadOrigin(
     sequence: SequenceName,
     span: Span,
     body: CommentBody,
-    featureContext: Option[FeatureContext]
+    feature: Option[FeatureClaim]
 )
 
 final case class CommentOrigin(thread: ThreadId, author: UserId, body: CommentBody)

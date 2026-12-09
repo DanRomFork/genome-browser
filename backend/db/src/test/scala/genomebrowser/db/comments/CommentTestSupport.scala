@@ -8,11 +8,12 @@ import doobie.implicits.*
 import doobie.postgres.implicits.*
 import genomebrowser.db.accounts.AccountService
 import genomebrowser.db.accounts.AccountTestSupport.*
+import genomebrowser.db.annotation.AnnotationIndexes
 import genomebrowser.db.catalog.CatalogRegistrar
 import genomebrowser.domain.accounts.*
 import genomebrowser.domain.catalog.*
 import genomebrowser.domain.comments.*
-import genomebrowser.testkit.CatalogFixtures
+import genomebrowser.testkit.{AnnotationFixtures, CatalogFixtures}
 
 import java.time.Instant
 import java.util.UUID
@@ -24,7 +25,18 @@ private[comments] object CommentTestSupport {
   val Seq2 = "NC_000002.1"
   val Set1 = "ncbi-refseq-test1"
   val OtherSet = "other-set"
-  val Feature: (String, String, String, String) = (Set1, "exon-XM_1-3", "exon", "exon 3 of XM_1")
+
+  /** Exon 2 of rna-XM_900001.1 (+ strand) in the tiny annotation: [600, 800) on NC_000001.1. */
+  val Feature: (String, String, String) = (Set1, "rna-XM_900001.1", "exon")
+  val FeatureStart = 600L
+  val FeatureEnd = 800L
+  val Exon2Label = "exon 2 of transcript XM_900001.1 (gene orxA)"
+
+  /** The tiny assembly's annotation set only; every other (assembly, set) is unavailable. */
+  def tinyIndexes: AnnotationIndexes[IO] =
+    AnnotationIndexes.fixed[IO](
+      Map((AnnotationFixtures.tinyAssembly, AnnotationFixtures.tinySet) -> AnnotationFixtures.tinyIndex)
+    )
 
   private def ok[A](e: Either[CatalogError, A]): A = e.fold(x => sys.error(x.message), identity)
 
@@ -52,7 +64,7 @@ private[comments] object CommentTestSupport {
       start: Long = 100,
       end: Long = 200,
       body: String = "Is this exon real?",
-      feature: Option[(String, String, String, String)] = None
+      feature: Option[(String, String, String)] = None
   ): NewThread =
     NewThread
       .from(id, assembly, sequence, start, end, body, feature)
@@ -99,18 +111,24 @@ private[comments] object CommentTestSupport {
     def invariants: IO[List[String]] = CommentTestSupport.invariants(xa)
   }
 
-  def env(xa: Transactor[IO]): IO[Env] =
+  def env(xa: Transactor[IO], annotations: AnnotationIndexes[IO] = tinyIndexes): IO[Env] =
     for {
       c <- clock()
       h <- hasher()
       acc <- service(xa, c, h)
       _ <- registerCatalog(xa)
-    } yield Env(xa, c, CommentService.database[IO](xa, c.now), CommentRepository.database[IO](xa), acc)
+    } yield Env(
+      xa,
+      c,
+      CommentService.database[IO](xa, c.now, annotations),
+      CommentRepository.database[IO](xa),
+      acc
+    )
 
   /** Same as `env` for a database whose catalog is already registered. */
   def envWithoutCatalog(xa: Transactor[IO], c: TestClock): IO[Env] =
     hasher().flatMap(h => service(xa, c, h)).map { acc =>
-      Env(xa, c, CommentService.database[IO](xa, c.now), CommentRepository.database[IO](xa), acc)
+      Env(xa, c, CommentService.database[IO](xa, c.now, tinyIndexes), CommentRepository.database[IO](xa), acc)
     }
 
   /** Reusable consistency check of every thread's derived columns. Empty list means consistent. */

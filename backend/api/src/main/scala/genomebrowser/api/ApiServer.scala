@@ -37,7 +37,6 @@ object ApiServer {
           hasher <- Resource.eval(Argon2PasswordHasher.create[F](Argon2Params.Production))
           accounts <- Resource.eval(AccountService.database(xa, hasher, now))
           files <- Resource.eval(AnnotationIndexes.files[F](data.dataDir))
-          // B6.4c passes this to CommentService.
           indexes = AnnotationWarmup.logging(files, LoggerFactory[F].getLoggerFromName("genomebrowser.api.annotation"))
           // Background: never delays startup or /health.
           _ <- AnnotationWarmup.run(catalog, indexes).background
@@ -46,7 +45,8 @@ object ApiServer {
             health = new HealthHandlerImpl[F](HealthCheck.database(xa), healthLog),
             catalog = new CatalogHandlerImpl[F](catalog),
             accounts = new AccountsHandlerImpl[F](accounts, sessions, new SessionCookies(auth.cookieSecure)),
-            comments = new CommentsHandlerImpl[F](CommentService.database(xa, now), CommentRepository.database(xa))
+            comments =
+              new CommentsHandlerImpl[F](CommentService.database(xa, now, indexes), CommentRepository.database(xa))
           ),
           new Authenticator[F](sessions),
           auth

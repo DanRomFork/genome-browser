@@ -9,11 +9,12 @@ import doobie.postgres.implicits.*
 import genomebrowser.cli.Main
 import genomebrowser.cli.register.ImportFixtures.{TestConsole, fakeEnv}
 import genomebrowser.db.accounts.*
+import genomebrowser.db.annotation.AnnotationIndexes
 import genomebrowser.db.catalog.CatalogRegistrar
 import genomebrowser.db.comments.*
 import genomebrowser.domain.accounts.*
 import genomebrowser.domain.comments.*
-import genomebrowser.testkit.{CatalogFixtures, DatabaseSuite}
+import genomebrowser.testkit.{AnnotationFixtures, CatalogFixtures, DatabaseSuite}
 
 import java.io.{ByteArrayOutputStream, PrintStream}
 import java.nio.file.{Files, Paths}
@@ -118,7 +119,13 @@ class CommentCommandsSuite extends DatabaseSuite {
               case SignUpResult.SignedUp(u, _) => u
               case other                       => fail(other.toString)
             }
-            comments = CommentService.database[IO](xa, now)
+            comments = CommentService.database[IO](
+              xa,
+              now,
+              AnnotationIndexes.fixed[IO](
+                Map((AnnotationFixtures.tinyAssembly, AnnotationFixtures.tinySet) -> AnnotationFixtures.tinyIndex)
+              )
+            )
             req = NewThread
               .from(UUID.randomUUID(), "GCF_000000001.1", "NC_000001.1", 100, 200, "opening", None)
               .fold(es => fail(es.toString), identity)

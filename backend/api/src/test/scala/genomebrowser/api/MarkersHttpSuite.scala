@@ -77,9 +77,8 @@ class MarkersHttpSuite extends DatabaseSuite {
     ) ++ Option.when(feature)(
       "feature_context" -> Json.obj(
         "annotation_set_id" -> Json.fromString("ncbi-refseq-test1"),
-        "feature_id" -> Json.fromString("exon-XM_1-3"),
-        "feature_type" -> Json.fromString("exon"),
-        "label" -> Json.fromString("exon 3 of XM_1")
+        "feature_id" -> Json.fromString("rna-XM_900001.1"),
+        "part" -> Json.fromString("exon")
       )
     )
     val req = Request[IO](Method.PUT, Uri.unsafeFromString(s"/api/v1/threads/${UUID.randomUUID()}"))
@@ -116,8 +115,8 @@ class MarkersHttpSuite extends DatabaseSuite {
   dbTest("200 threads: full shape, bins [], no null, no feature_label when absent") { xa =>
     stack(xa).flatMap { s =>
       for {
-        _ <- create(s, 100, 200, text = "  Is this\n exon real?  ", feature = true)
-        _ <- create(s, 300, 400)
+        _ <- create(s, 600, 800, text = "  Is this\n exon real?  ", feature = true)
+        _ <- create(s, 900, 1000)
         r <- get(s.app, markers(seq = "chr1"))
       } yield {
         assertEquals(r.status, Status.Ok, r.text)
@@ -127,11 +126,11 @@ class MarkersHttpSuite extends DatabaseSuite {
         val ts = arr(j, "threads")
         assertEquals(ts.size, 2)
         val a = ts(0).hcursor
-        assertEquals((a.get[Long]("start"), a.get[Long]("end")), (Right(100L), Right(200L)))
+        assertEquals((a.get[Long]("start"), a.get[Long]("end")), (Right(600L), Right(800L)))
         assertEquals(a.get[String]("sequence"), Right(Seq1))
         assertEquals(a.get[String]("preview"), Right("Is this exon real?"))
         assertEquals(a.get[Int]("comment_count"), Right(1))
-        assertEquals(a.get[String]("feature_label"), Right("exon 3 of XM_1"))
+        assertEquals(a.get[String]("feature_label"), Right("exon 2 of transcript XM_900001.1 (gene orxA)"))
         assertEquals(a.downField("author").get[String]("display_name"), Right("Ann"))
         assertEquals(a.downField("author").get[Boolean]("deleted"), Right(false))
         assert(ts(1).asObject.get("feature_label").isEmpty)

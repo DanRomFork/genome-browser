@@ -17,6 +17,7 @@ import genomebrowser.db.accounts.{
   SessionService,
   SignUpResult
 }
+import genomebrowser.db.annotation.AnnotationIndexes
 import genomebrowser.db.catalog.CatalogRepository
 import genomebrowser.db.comments.{
   CommentRepository,
@@ -33,6 +34,7 @@ import genomebrowser.db.comments.{
 import genomebrowser.domain.accounts.*
 import genomebrowser.domain.catalog.{Accession, SequenceName}
 import genomebrowser.domain.comments.{CommentEdit, CommentId, NewReply, NewThread, ThreadCursor, ThreadId}
+import genomebrowser.testkit.AnnotationFixtures
 import org.http4s.HttpApp
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.noop.NoOpFactory
@@ -142,8 +144,22 @@ object TestApp {
       clock
     )
 
+  /** The tiny fixture's annotation, served for its assembly and set only; any other key is unavailable. */
+  def tinyIndexes: AnnotationIndexes[IO] =
+    AnnotationIndexes.fixed[IO](
+      Map((AnnotationFixtures.tinyAssembly, AnnotationFixtures.tinySet) -> AnnotationFixtures.tinyIndex)
+    )
+
+  /** No annotation is available: a request with a feature context gets 503. */
+  def noIndexes: AnnotationIndexes[IO] = AnnotationIndexes.fixed[IO](Map.empty)
+
   /** The accounts stack plus comments over the same database and the same controllable clock. */
-  def withComments(xa: Transactor[IO], start: Instant, auth: AuthConfig = DefaultAuth): IO[Accounts] =
+  def withComments(
+      xa: Transactor[IO],
+      start: Instant,
+      auth: AuthConfig = DefaultAuth,
+      annotations: AnnotationIndexes[IO] = tinyIndexes
+  ): IO[Accounts] =
     withAccounts(xa, start, auth).map { a =>
       a.copy(app =
         httpApp(
@@ -152,7 +168,7 @@ object TestApp {
           a.accounts,
           a.sessions,
           auth,
-          CommentService.database[IO](xa, a.clock.get),
+          CommentService.database[IO](xa, a.clock.get, annotations),
           CommentRepository.database[IO](xa)
         )
       )

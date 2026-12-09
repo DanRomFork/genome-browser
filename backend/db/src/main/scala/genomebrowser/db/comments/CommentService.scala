@@ -4,6 +4,7 @@ import cats.effect.Async
 import cats.syntax.all.*
 import doobie.*
 import doobie.implicits.*
+import genomebrowser.db.annotation.{AnnotationIndexes, IndexLookup}
 import genomebrowser.domain.Span
 import genomebrowser.domain.accounts.UserId
 import genomebrowser.domain.catalog.SequenceName
@@ -32,14 +33,29 @@ trait CommentService[F[_]] {
 }
 
 object CommentService {
-  def database[F[_]: Async](xa: Transactor[F], now: F[Instant]): CommentService[F] =
+  def database[F[_]: Async](xa: Transactor[F], now: F[Instant], annotations: AnnotationIndexes[F]): CommentService[F] =
     new CommentService[F] {
       override def createThread(author: UserId, request: NewThread): F[CreateThreadResult] =
         for {
           at <- now
           openingComment <- Async[F].delay(UUID.randomUUID())
-          result <- create(author, request, at, openingComment).transact(xa)
+          // Loaded before the transaction, so no lock or connection is held while an annotation file is read.
+          feature <- request.feature.traverse(claim => lookupIndex(request, claim).map(claim -> _))
+          result <- create(author, request, feature, at, openingComment).transact(xa)
         } yield result
+
+      // Only a registered set is looked up, so a client-chosen slug cannot make the server probe the filesystem.
+      // Sets are immutable and never unregistered; the transaction repeats this check and gives the 400.
+      private def lookupIndex(request: NewThread, claim: FeatureClaim): F[Option[IndexLookup]] =
+        CommentSql
+          .assemblyId(request.assembly.value)
+          .option
+          .flatMap {
+            case None             => none[Long].pure[ConnectionIO]
+            case Some(assemblyId) => CommentSql.annotationSetId(assemblyId, claim.annotationSet.value).option
+          }
+          .transact(xa)
+          .flatMap(_.traverse(_ => annotations.lookup(request.assembly, claim.annotationSet)))
 
       override def reply(author: UserId, thread: ThreadId, request: NewReply): F[ReplyResult] =
         now.flatMap(at => replyTx(author, thread, request, at).transact(xa))
@@ -180,23 +196,25 @@ object CommentService {
       sequenceId: Long,
       sequence: SequenceName,
       span: Span,
-      setId: Option[Long]
+      setId: Option[Long],
+      feature: Option[FeatureContext]
   )
 
   private def create(
       author: UserId,
       request: NewThread,
+      feature: Option[(FeatureClaim, Option[IndexLookup])],
       at: Instant,
       openingComment: UUID
   ): ConnectionIO[CreateThreadResult] =
     CommentSql.lockActiveUser(author.value).option.flatMap {
       case None    => (CreateThreadResult.NotSignedIn: CreateThreadResult).pure[ConnectionIO]
       case Some(_) =>
-        resolve(request).flatMap {
-          case Left(message) => (CreateThreadResult.Invalid(message): CreateThreadResult).pure[ConnectionIO]
-          case Right(r)      =>
+        resolve(request, feature).flatMap {
+          case Left(result) => result.pure[ConnectionIO]
+          case Right(r)     =>
             val requested =
-              ThreadOrigin(author, request.assembly, r.sequence, r.span, request.body, request.featureContext)
+              ThreadOrigin(author, request.assembly, r.sequence, r.span, request.body, request.feature)
             existing(request.id, requested, author).flatMap {
               case Some(outcome) => outcome.pure[ConnectionIO]
               case None          =>
@@ -209,30 +227,52 @@ object CommentService {
         }
     }
 
-  private def resolve(request: NewThread): ConnectionIO[Either[String, Resolved]] =
+  private def invalid(message: String): Either[CreateThreadResult, Resolved] =
+    (CreateThreadResult.Invalid(message): CreateThreadResult).asLeft[Resolved]
+
+  private def resolve(
+      request: NewThread,
+      feature: Option[(FeatureClaim, Option[IndexLookup])]
+  ): ConnectionIO[Either[CreateThreadResult, Resolved]] =
     CommentSql.assemblyId(request.assembly.value).option.flatMap {
       case None =>
-        s"No assembly with accession ${request.assembly.value}".asLeft[Resolved].pure[ConnectionIO]
+        invalid(s"No assembly with accession ${request.assembly.value}").pure[ConnectionIO]
       case Some(assemblyId) =>
         CommentSql.resolveSequence(assemblyId, request.sequence.value).option.flatMap {
           case None =>
-            s"No sequence named ${request.sequence.value} on this assembly".asLeft[Resolved].pure[ConnectionIO]
+            invalid(s"No sequence named ${request.sequence.value} on this assembly").pure[ConnectionIO]
           case Some(seq) =>
             Span.within(request.start, request.end, seq.length) match {
-              case Left(error) => error.message.asLeft[Resolved].pure[ConnectionIO]
+              case Left(error) => invalid(error.message).pure[ConnectionIO]
               case Right(span) =>
                 val name = ThreadLoader.stored("sequence name", SequenceName.from(seq.name))
-                request.featureContext match {
-                  case None => Resolved(assemblyId, seq.id, name, span, None).asRight[String].pure[ConnectionIO]
-                  case Some(feature) =>
-                    CommentSql.annotationSetId(assemblyId, feature.annotationSet.value).option.map {
+                feature match {
+                  case None =>
+                    Resolved(assemblyId, seq.id, name, span, None, None).asRight[CreateThreadResult].pure[ConnectionIO]
+                  case Some((claim, lookup)) =>
+                    CommentSql.annotationSetId(assemblyId, claim.annotationSet.value).option.map {
                       case None =>
-                        s"No annotation set ${feature.annotationSet.value} on this assembly".asLeft[Resolved]
-                      case setId => Resolved(assemblyId, seq.id, name, span, setId).asRight[String]
+                        invalid(s"No annotation set ${claim.annotationSet.value} on this assembly")
+                      case setId =>
+                        resolveFeature(claim, lookup, name, span)
+                          .map(f => Resolved(assemblyId, seq.id, name, span, setId, Some(f)))
                     }
                 }
             }
         }
+    }
+
+  private def resolveFeature(
+      claim: FeatureClaim,
+      lookup: Option[IndexLookup],
+      sequence: SequenceName,
+      span: Span
+  ): Either[CreateThreadResult, FeatureContext] =
+    lookup match {
+      case None => Left(CreateThreadResult.Invalid(s"No annotation set ${claim.annotationSet.value} on this assembly"))
+      case Some(IndexLookup.Unavailable(_))   => Left(CreateThreadResult.AnnotationUnavailable(claim.annotationSet))
+      case Some(IndexLookup.Available(index)) =>
+        FeatureResolution.resolve(index, claim, sequence, span).left.map(m => CreateThreadResult.Invalid(m.message))
     }
 
   // None: the id is free. A removed thread is Gone whatever the content, so that comes before the comparison.
@@ -265,7 +305,6 @@ object CommentService {
       at: Instant,
       openingComment: UUID
   ): ConnectionIO[CreateThreadResult] = {
-    val feature = request.featureContext
     for {
       inserted <- CommentSql
         .insertThread(
@@ -274,9 +313,9 @@ object CommentService {
           at,
           Preview.of(request.body),
           r.setId,
-          feature.map(_.featureId),
-          feature.map(_.featureType),
-          feature.map(_.label)
+          r.feature.map(_.claim.featureId),
+          r.feature.map(_.claim.part.value),
+          r.feature.map(_.label)
         )
         .run
       outcome <-

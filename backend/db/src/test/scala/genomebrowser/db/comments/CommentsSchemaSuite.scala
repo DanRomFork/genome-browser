@@ -98,7 +98,7 @@ class CommentsSchemaSuite extends DatabaseSuite {
       activity: String = T
   ): String = {
     val pa = if (previewAuthor.nonEmpty) previewAuthor else if (preview == "NULL") "NULL" else ids.user.toString
-    s"INSERT INTO thread (id, created_by, created_at, last_activity_at, status, comment_count, preview, preview_author_id, feature_set_id, feature_id, feature_type, feature_label) VALUES ($id, ${ids.user}, $created, $activity, '$status', $count, $preview, $pa, $feature)"
+    s"INSERT INTO thread (id, created_by, created_at, last_activity_at, status, comment_count, preview, preview_author_id, feature_set_id, feature_id, feature_part, feature_label) VALUES ($id, ${ids.user}, $created, $activity, '$status', $count, $preview, $pa, $feature)"
   }
 
   private def feat(ids: Ids, id: String = "'exon-1'", tpe: String = "'exon'", label: String = "'exon 1'"): String =
@@ -209,10 +209,10 @@ class CommentsSchemaSuite extends DatabaseSuite {
     withIds { (xa, ids) =>
       val f = ids.set1
       List(
-        "NULL, 'e', 't', 'l'",
-        s"$f, NULL, 't', 'l'",
+        "NULL, 'e', 'exon', 'l'",
+        s"$f, NULL, 'exon', 'l'",
         s"$f, 'e', NULL, 'l'",
-        s"$f, 'e', 't', NULL",
+        s"$f, 'e', 'exon', NULL",
         s"$f, NULL, NULL, NULL",
         "NULL, NULL, NULL, 'l'"
       ).traverse_(f => rejectsConstraint(xa, Check, "thread_feature_context_complete")(thread(ids, feature = f)))
@@ -233,14 +233,18 @@ class CommentsSchemaSuite extends DatabaseSuite {
     }
   }
 
-  dbTest("thread: feature_type pattern ^[!-~]{1,64}$") {
+  dbTest("thread: feature_part accepts gene, transcript, exon, intron and rejects anything else") {
     withIds { (xa, ids) =>
       def f(t: String) = thread(ids, feature = feat(ids, tpe = t))
-      rejects(xa, Check)(f("''")) *>
-        rejects(xa, Check)(f("repeat('t', 65)")) *>
-        rejects(xa, Check)(f("'a b'")) *>
-        rejects(xa, Check)(f("'x' || chr(233)")) *>
-        accepts(xa)(thread(ids, Thread1, feature = feat(ids, tpe = "repeat('t', 64)")))
+      rejects(xa, Check)(f("'mRNA'")) *>
+        rejects(xa, Check)(f("''")) *>
+        rejects(xa, Check)(f("'Exon'")) *>
+        rejects(xa, Check)(f("'cds'")) *>
+        rejects(xa, Check)(f("'exon '")) *>
+        accepts(xa)(thread(ids, Thread1, feature = feat(ids, tpe = "'gene'"))) *>
+        accepts(xa)(thread(ids, Thread2, feature = feat(ids, tpe = "'transcript'"))) *>
+        accepts(xa)(thread(ids, "'30000000-0000-0000-0000-000000000003'", feature = feat(ids, tpe = "'exon'"))) *>
+        accepts(xa)(thread(ids, "'30000000-0000-0000-0000-000000000004'", feature = feat(ids, tpe = "'intron'")))
     }
   }
 
@@ -257,7 +261,7 @@ class CommentsSchemaSuite extends DatabaseSuite {
 
   dbTest("thread: feature_set_id must reference an annotation set") {
     withIds { (xa, ids) =>
-      rejects(xa, ForeignKey)(thread(ids, feature = s"${ids.set1 + 1000}, 'e', 't', 'l'"))
+      rejects(xa, ForeignKey)(thread(ids, feature = s"${ids.set1 + 1000}, 'e', 'exon', 'l'"))
     }
   }
 
@@ -613,7 +617,7 @@ class CommentsSchemaSuite extends DatabaseSuite {
     withIds { (xa, ids) =>
       val bulk =
         s"""INSERT INTO thread (id, created_by, created_at, last_activity_at, status, comment_count, preview, preview_author_id,
-                                feature_set_id, feature_id, feature_type, feature_label)
+                                feature_set_id, feature_id, feature_part, feature_label)
            SELECT ('30000000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid, ${ids.user}, $T, $T, 'visible', 1, 'p', ${ids.user},
                   ${ids.set1}, 'f' || (g % 500), 'exon', 'l'
            FROM generate_series(1, 5000) g"""
@@ -630,13 +634,13 @@ class CommentsSchemaSuite extends DatabaseSuite {
 
   // ---- the DB never rejects what the domain accepts, at the boundaries ----
 
-  dbTest("domain boundaries: 10,000 astral body, 140 astral preview, 200 label, 255/64 identifier all fit") {
+  dbTest("domain boundaries: 10,000 astral body, 140 astral preview, 200 label, 255-char identifier all fit") {
     withIds { (xa, ids) =>
       accepts(xa)(
         thread(
           ids,
           preview = astral(140),
-          feature = feat(ids, id = "repeat('~', 255)", tpe = "repeat('!', 64)", label = astral(200))
+          feature = feat(ids, id = "repeat('~', 255)", tpe = "'intron'", label = astral(200))
         )
       ) *> accepts(xa)(comment(ids, cid(1), body = astral(10000))) *>
         accepts(xa)(comment(ids, cid(2), body = "repeat(chr(10) || 'x' || chr(9), 3333) || 'y'"))

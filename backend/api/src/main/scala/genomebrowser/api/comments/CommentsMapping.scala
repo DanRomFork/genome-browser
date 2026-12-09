@@ -67,7 +67,14 @@ object CommentsMapping {
   }
 
   private def featureContext(f: FeatureContext): gen.FeatureContext =
-    gen.FeatureContext(f.annotationSet.value, f.featureId, f.featureType, f.label)
+    gen.FeatureContext(f.claim.annotationSet.value, f.claim.featureId, partOut(f.claim.part), f.label)
+
+  private def partOut(p: FeaturePart): gen.FeaturePart = p match {
+    case FeaturePart.Gene       => gen.FeaturePart.members.Gene
+    case FeaturePart.Transcript => gen.FeaturePart.members.Transcript
+    case FeaturePart.Exon       => gen.FeaturePart.members.Exon
+    case FeaturePart.Intron     => gen.FeaturePart.members.Intron
+  }
 
   private def time(i: Instant): OffsetDateTime = OffsetDateTime.ofInstant(i, ZoneOffset.UTC)
 }

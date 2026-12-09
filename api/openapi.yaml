@@ -333,7 +333,10 @@ paths:
       summary: Create a thread with its first comment (idempotent)
       description: >-
         The client generates the id. Repeating the request with the same author and the same content
-        returns the thread with 200; the same id with different content is 409.
+        returns the thread with 200; the same id with different content is 409. With `feature_context`, the feature
+        must exist in that annotation set and the thread must span the named part exactly; the label is computed
+        (400 otherwise). Repeats compare the feature id and part, not the label. If the annotation set's file cannot
+        be read, a request with `feature_context` is 503.
       tags: [comments]
       x-jvm-package: comments
       security:
@@ -371,6 +374,8 @@ paths:
           $ref: "#/components/responses/Gone"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /threads/{id}/comments/{cid}:
     put:
       operationId: createComment
@@ -585,7 +590,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     ServiceUnavailable:
-      description: A dependency (the database) is unavailable.
+      description: A dependency (the database, or an annotation file) is unavailable.
       content:
         application/json:
           schema:
@@ -627,8 +632,10 @@ components:
     NewFeatureContext:
       type: object
       additionalProperties: false
-      required: [annotation_set_id, feature_id, feature_type, label]
-      description: A label for the commented feature, supplied by the client; the anchor is the coordinates.
+      required: [annotation_set_id, feature_id, part]
+      description: >-
+        The feature the thread is on. The server checks it against the annotation set and computes the label;
+        the thread's sequence, start and end must equal the part's span.
       properties:
         annotation_set_id:
           type: string
@@ -637,15 +644,15 @@ components:
         feature_id:
           type: string
           maxLength: 512
-          description: 1 to 255 printable ASCII characters.
-        feature_type:
-          type: string
-          maxLength: 128
-          description: 1 to 64 printable ASCII characters, e.g. mRNA.
-        label:
-          type: string
-          maxLength: 400
-          description: 1 to 200 characters; no control characters.
+          description: >-
+            The GFF3 `ID` of the gene (part `gene`) or of the transcript (parts `transcript`, `exon`, `intron`);
+            1 to 255 printable ASCII characters.
+        part:
+          $ref: "#/components/schemas/FeaturePart"
+    FeaturePart:
+      type: string
+      enum: [gene, transcript, exon, intron]
+      description: Exons and introns are numbered from the transcript's 5′ end.
     NewComment:
       type: object
       additionalProperties: false
@@ -742,7 +749,7 @@ components:
     FeatureContext:
       type: object
       additionalProperties: false
-      required: [annotation_set_id, feature_id, feature_type, label]
+      required: [annotation_set_id, feature_id, part, label]
       properties:
         annotation_set_id:
           type: string
@@ -750,13 +757,13 @@ components:
         feature_id:
           type: string
           pattern: '^[!-~]{1,255}$'
-        feature_type:
-          type: string
-          pattern: '^[!-~]{1,64}$'
+        part:
+          $ref: "#/components/schemas/FeaturePart"
         label:
           type: string
           minLength: 1
           maxLength: 200
+          description: Computed by the server, e.g. `exon 1 of transcript XM_… (gene LOC…)`.
     Comment:
       type: object
       additionalProperties: false
@@ -997,7 +1004,7 @@ components:
         accession:
           type: string
           pattern: '^GC[AF]_[0-9]{9}\.[0-9]+$'
-          example: GCF_016801865.2
+          example: GCF_015732765.1
         name:
           type: string
           example: TS_CPP_V2
