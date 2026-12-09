@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.23 · 2026-12-09 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.24 · 2026-12-09 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.24:**
+- B6.4a: `domain` reads GFF3 lines into an annotation index and resolves a feature claim (set, feature id, part) to a label, numbering exons and introns from the 5′ end on both strands. Pure code, not yet used by the API (B6.4b, B6.4c).
 
 **Changes in v0.23:**
 - B6.1b: the D29 audit's HTTP-layer cases are tested, with an auth matrix (`AuthMatrixHttpSuite`) that has one row per operation in `openapi.yaml` and fails when an operation has none. Previews may hold raw HTML verbatim (§4.4), so the UI shows them as plain text (plan F3.9).

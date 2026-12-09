@@ -24,7 +24,11 @@ lazy val root = (project in file("."))
   .settings(name := "genome-browser", publish / skip := true)
 
 lazy val domain = (project in file("domain"))
-  .settings(libraryDependencies ++= commonmark ++ munitTest ++ munitScalacheckTest)
+  .settings(
+    libraryDependencies ++= commonmark ++ munitTest ++ munitScalacheckTest,
+    Test / unmanagedResources += (ThisBuild / baseDirectory).value.getParentFile / "test" / "fixtures" / "tiny" /
+      "genomes" / "all" / "GCF" / "000" / "000" / "001" / "GCF_000000001.1_spike" / "GCF_000000001.1_spike_genomic.gff.gz"
+  )
 
 lazy val testkit = (project in file("testkit"))
   .dependsOn(domain)

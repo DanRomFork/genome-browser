@@ -65,4 +65,43 @@ class DisplayCoordinatesSuite extends ScalaCheckSuite {
       else out == s"$first–$last"
     }
   }
+
+  test("fromOneBased converts first and last base to a half-open span") {
+    assertEquals(DisplayCoordinates.fromOneBased(201, 400), Right(span(200, 400)))
+    assertEquals(DisplayCoordinates.fromOneBased(1, 1), Right(span(0, 1)))
+  }
+
+  test("fromOneBased rejects 0, negative and inverted input") {
+    assert(DisplayCoordinates.fromOneBased(0, 5).isLeft)
+    assert(DisplayCoordinates.fromOneBased(-2, 5).isLeft)
+    assert(DisplayCoordinates.fromOneBased(6, 5).isLeft)
+    assert(DisplayCoordinates.fromOneBased(5, 5).isRight)
+  }
+
+  test("fromOneBased at Long.MaxValue") {
+    assertEquals(
+      DisplayCoordinates.fromOneBased(Long.MaxValue, Long.MaxValue),
+      Right(span(Long.MaxValue - 1, Long.MaxValue))
+    )
+  }
+
+  property("fromOneBased inverts oneBased") {
+    forAll(spans) { sp =>
+      val (first, last) = DisplayCoordinates.oneBased(sp)
+      DisplayCoordinates.fromOneBased(first, last) == Right(sp)
+    }
+  }
+
+  property("format shows exactly the numbers fromOneBased takes") {
+    forAll(spans) { sp =>
+      val (first, last) = DisplayCoordinates.oneBased(sp)
+      val shown = DisplayCoordinates.format(sp).split('–').map(_.toLong).toList
+      val back = shown match {
+        case List(only) => DisplayCoordinates.fromOneBased(only, only)
+        case List(f, l) => DisplayCoordinates.fromOneBased(f, l)
+        case _          => Left(SpanError.EmptyOrInverted(0, 0))
+      }
+      back == Right(sp) && shown.head == first && shown.last == last
+    }
+  }
 }
