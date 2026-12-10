@@ -1,0 +1,79 @@
+import { useCallback } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { useApi } from '../api/ApiContext'
+import type { Assembly } from '../api/catalog'
+import { AssemblyView } from './AssemblyView'
+import { defaultLocation, formatLocation, parseLocation, resolveLocation, type Region } from './location'
+import { useAsync } from './useAsync'
+
+export default function GenomePage() {
+  const { catalog } = useApi()
+  const [params] = useSearchParams()
+  const load = useCallback((signal: AbortSignal) => catalog.listAssemblies(signal), [catalog])
+  const assemblies = useAsync(load)
+
+  if (assemblies.status === 'loading') return <p role="status">Loading assemblies…</p>
+  if (assemblies.status === 'error') {
+    const message = assemblies.error instanceof Error ? assemblies.error.message : String(assemblies.error)
+    return (
+      <div role="alert">
+        <p>Could not load the assembly list.</p>
+        <p>{message}</p>
+        <button type="button" onClick={assemblies.retry}>
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  const list = assemblies.value
+  if (list.length === 0) {
+    return <p>No assemblies are imported yet. Import one with the import command described in the README.</p>
+  }
+
+  // An empty ?assembly= counts as absent.
+  const requested = params.get('assembly') || null
+  const assembly = requested === null ? list[0] : list.find((a) => a.accession === requested)
+  if (!assembly) {
+    return (
+      <>
+        <title>Not available · Genome Browser</title>
+        <p>Assembly {requested} is not available.</p>
+        <p>
+          <Link to="/">Open the default assembly</Link>
+        </p>
+      </>
+    )
+  }
+
+  return <AssemblyPage assembly={assembly} loc={params.get('loc')} />
+}
+
+function AssemblyPage({ assembly, loc }: { assembly: Assembly; loc: string | null }) {
+  // The spec does not forbid an empty list (an import always has one); never call defaultLocation on it.
+  if (assembly.sequences.length === 0) {
+    return <p role="alert">Assembly {assembly.accession} has no sequences.</p>
+  }
+  const fallback = defaultLocation(assembly.sequences)
+  const parsed = loc === null ? undefined : parseLocation(loc)
+  const resolved = parsed && resolveLocation(parsed, assembly.sequences)
+  const location: Region = resolved ?? fallback
+  const organism = assembly.organism.scientific_name
+
+  return (
+    <>
+      <title>{`${organism} ${assembly.name} · Genome Browser`}</title>
+      <h2>
+        <i>{organism}</i> {assembly.name}
+      </h2>
+      {loc !== null && !resolved && (
+        <p role="status">
+          Location &lsquo;{loc}&rsquo; is not on this assembly; showing {formatLocation(fallback)} instead.
+        </p>
+      )}
+      <section aria-label="Genome view">
+        <AssemblyView key={assembly.accession} assembly={assembly} initialLocation={location} />
+      </section>
+    </>
+  )
+}

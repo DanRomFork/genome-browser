@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiProvider, type Api } from '../../src/api/ApiContext'
+import type { Assembly } from '../../src/api/catalog'
+import { ApiFailure } from '../../src/api/errors'
+import GenomePage from '../../src/genome/GenomePage'
+
+function assembly(accession: string, organism: string, name: string): Assembly {
+  return {
+    accession,
+    name,
+    source: 'NCBI RefSeq',
+    organism: { scientific_name: organism, taxon_id: 1 },
+    sequences: [
+      { name: 'NC_000001.1', length: 1000, aliases: ['1'] },
+      { name: 'NC_000002.1', length: 200_000, aliases: ['2'] },
+    ],
+    annotation_sets: [],
+  }
+}
+
+const first = assembly('GCF_000000001.1', 'Culex quinquefasciatus', 'VPISU')
+const second = assembly('GCF_000000002.1', 'Aedes aegypti', 'AaegL5')
+
+function renderPage(
+  url: string,
+  listAssemblies: (signal: AbortSignal) => Promise<Assembly[]>,
+): { listAssemblies: typeof listAssemblies; unmount: () => void } {
+  const fn = vi.fn(listAssemblies)
+  const api: Api = {
+    catalog: { listAssemblies: fn, getJBrowseConfig: () => Promise.reject(new Error('unused')) },
+  }
+  const { unmount } = render(
+    <ApiProvider api={api}>
+      <MemoryRouter initialEntries={[url]}>
+        <GenomePage />
+      </MemoryRouter>
+    </ApiProvider>,
+  )
+  return { listAssemblies: fn, unmount }
+}
+
+const list =
+  (...a: Assembly[]) =>
+  () =>
+    Promise.resolve(a)
+
+describe('GenomePage', () => {
+  it('shows a loading status and no assembly title yet', () => {
+    renderPage('/', () => new Promise<Assembly[]>(() => undefined))
+    expect(screen.getByRole('status').textContent).toBe('Loading assemblies…')
+    expect(document.title).not.toContain('·')
+  })
+
+  it('shows an alert with the failure message and Retry on failure', async () => {
+    renderPage('/', () => Promise.reject(new ApiFailure(503, 'Database down', 'unavailable')))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Could not load the assembly list.')
+    expect(alert.textContent).toContain('Database down')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  })
+
+  it('Retry fetches again and shows the result', async () => {
+    const user = userEvent.setup()
+    const fn = vi
+      .fn<(s: AbortSignal) => Promise<Assembly[]>>()
+      .mockRejectedValueOnce(new ApiFailure(0, 'Failed to fetch'))
+      .mockResolvedValueOnce([first])
+    renderPage('/', fn)
+    await user.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('region', { name: 'Genome view' })).toBeTruthy()
+    expect(fn).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('explains an empty catalog', async () => {
+    renderPage('/', list())
+    expect(await screen.findByText(/No assemblies are imported yet/)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Genome view' })).toBeNull()
+  })
+
+  it('opens the first assembly by default, at its default location', async () => {
+    renderPage('/', list(first, second))
+    const view = await screen.findByRole('region', { name: 'Genome view' })
+    expect(view.textContent).toContain('GCF_000000001.1')
+    expect(view.textContent).toContain('NC_000001.1:1..1000')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Culex quinquefasciatus VPISU')
+    expect(screen.queryByRole('status')).toBeNull()
+    await waitFor(() => {
+      expect(document.title).toBe('Culex quinquefasciatus VPISU · Genome Browser')
+    })
+  })
+
+  it('opens the assembly named in ?assembly', async () => {
+    renderPage('/?assembly=GCF_000000002.1', list(first, second))
+    const view = await screen.findByRole('region', { name: 'Genome view' })
+    expect(view.textContent).toContain('GCF_000000002.1')
+    await waitFor(() => {
+      expect(document.title).toBe('Aedes aegypti AaegL5 · Genome Browser')
+    })
+  })
+
+  it('reports an unknown assembly with a link to the default', async () => {
+    renderPage('/?assembly=GCF_999999999.1', list(first))
+    expect(await screen.findByText('Assembly GCF_999999999.1 is not available.')).toBeTruthy()
+    const link = screen.getByRole('link', { name: 'Open the default assembly' })
+    expect(link.getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('region', { name: 'Genome view' })).toBeNull()
+  })
+
+  it('resolves an alias in ?loc to the canonical name', async () => {
+    renderPage('/?loc=2:1,001..2,000', list(first))
+    const view = await screen.findByRole('region', { name: 'Genome view' })
+    expect(view.textContent).toContain('NC_000002.1:1001..2000')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('clamps ?loc to the sequence length', async () => {
+    renderPage('/?loc=NC_000001.1:10..99999', list(first))
+    const view = await screen.findByRole('region', { name: 'Genome view' })
+    expect(view.textContent).toContain('NC_000001.1:10..1000')
+  })
+
+  it.each(['garbage', 'nope:1..10', 'NC_000001.1:1001..1100', 'NC_000001.1:0..5'])(
+    'falls back to the default with a notice for ?loc=%s',
+    async (loc) => {
+      renderPage(`/?loc=${encodeURIComponent(loc)}`, list(first))
+      const view = await screen.findByRole('region', { name: 'Genome view' })
+      expect(view.textContent).toContain('NC_000001.1:1..1000')
+      const notice = screen.getByRole('status')
+      expect(notice.textContent).toContain(loc)
+      expect(notice.textContent).toContain('NC_000001.1:1..1000')
+    },
+  )
+
+  it('treats an empty ?assembly= as absent', async () => {
+    renderPage('/?assembly=', list(first, second))
+    const view = await screen.findByRole('region', { name: 'Genome view' })
+    expect(view.textContent).toContain('GCF_000000001.1')
+    expect(screen.queryByText(/is not available/)).toBeNull()
+  })
+
+  it('reports an unknown assembly even when a valid ?loc is given', async () => {
+    renderPage('/?assembly=unknown&loc=NC_000001.1:1..10', list(first))
+    expect(await screen.findByText('Assembly unknown is not available.')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Genome view' })).toBeNull()
+  })
+
+  it('shows an alert for an assembly with no sequences instead of crashing', async () => {
+    renderPage('/', list({ ...first, sequences: [] }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe('Assembly GCF_000000001.1 has no sequences.')
+    expect(screen.queryByRole('region', { name: 'Genome view' })).toBeNull()
+  })
+
+  it('restores the default document title after unmount', async () => {
+    const original = document.createElement('title')
+    original.textContent = 'Genome Browser'
+    document.head.append(original)
+    try {
+      const { unmount } = renderPage('/', list(first))
+      await waitFor(() => {
+        expect(document.title).toBe('Culex quinquefasciatus VPISU · Genome Browser')
+      })
+      unmount()
+      await waitFor(() => {
+        expect(document.title).toBe('Genome Browser')
+      })
+    } finally {
+      original.remove()
+    }
+  })
+
+  it('aborts the catalog request on unmount', () => {
+    let signal: AbortSignal | undefined
+    const { unmount } = renderPage('/', (s) => {
+      signal = s
+      return new Promise<Assembly[]>(() => undefined)
+    })
+    expect(signal?.aborted).toBe(false)
+    unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+})
