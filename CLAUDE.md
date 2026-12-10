@@ -36,7 +36,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 
 ## Commands
 
-Full check (what CI runs): `scripts/check-all.sh [backend|frontend|fixtures|all]`. See `.claude/skills/build-test/SKILL.md` for build, test, run and check commands. From Git Bash, run sbt with `"/c/Program Files (x86)/sbt/bin/sbt"`, not `sbt.bat`.
+Full check (what CI runs): `scripts/check-all.sh [backend|frontend|fixtures|images|e2e|audit|all]`; `all` is backend, frontend and fixtures. Also run `images` for `deploy/` changes and `e2e` for frontend, `deploy/` or API spec changes (both need Docker). See `.claude/skills/build-test/SKILL.md` for build, test, run and check commands. From Git Bash, run sbt with `"/c/Program Files (x86)/sbt/bin/sbt"`, not `sbt.bat`.
 
 ## Workflow
 

@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.33 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.34 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.34:**
+- F0.6: `check-all.sh e2e` and `audit`; CI runs the Chromium browser tests, a nightly workflow runs Firefox, WebKit and the npm audit.
 
 **Changes in v0.33:**
 - F0.5: the JBrowse probe (e2e only) confirmed the right-click rules on JBrowse 4.3.0: JBrowse gives the transcript or gene, never the exon, so §11 finds exon or intron from the click position.

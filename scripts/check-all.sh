@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the same jobs as CI (.github/workflows/ci.yml).
-# Usage: scripts/check-all.sh [backend|frontend|fixtures|images|all]
+# Usage: scripts/check-all.sh [backend|frontend|fixtures|images|e2e|audit|all]
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -48,6 +48,32 @@ images() {
   done
 }
 
+e2e() {
+  cd "$root/frontend"
+  if [ ! -d node_modules ] || [ -n "${CI:-}" ]; then
+    npm ci
+  fi
+  local projects="${E2E_PROJECTS:-chromium}" p deps=""
+  [ -z "${CI:-}" ] || deps="--with-deps"
+  for p in $projects; do
+    # Headless chromium needs only the shell build; full chromium is for --headed/--ui.
+    # The install is a no-op when the browser is already present.
+    if [ "$p" = chromium ]; then
+      npx playwright install $deps --only-shell chromium
+    else
+      npx playwright install $deps "$p"
+    fi
+  done
+  for p in $projects; do
+    npx playwright test --project="$p"
+  done
+}
+
+audit() {
+  (cd "$root/frontend" && npm audit --audit-level=high)
+  (cd "$root/deploy/cli/jbrowse" && npm audit --omit=dev --audit-level=high)
+}
+
 run_job() {
   echo
   echo "=== check-all: $1 ==="
@@ -55,14 +81,14 @@ run_job() {
 }
 
 case "${1:-all}" in
-  backend | frontend | fixtures | images) run_job "$1" ;;
+  backend | frontend | fixtures | images | e2e | audit) run_job "$1" ;;
   all)
     run_job backend
     run_job frontend
     run_job fixtures
     ;;
   *)
-    echo "usage: $0 [backend|frontend|fixtures|images|all]" >&2
+    echo "usage: $0 [backend|frontend|fixtures|images|e2e|audit|all]" >&2
     exit 2
     ;;
 esac

@@ -11,6 +11,8 @@ Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0
 
 - `scripts/check-all.sh` runs backend, frontend and fixtures jobs and stops at the first failure; `scripts/check-all.sh backend|frontend|fixtures` runs one job. GitHub Actions (`.github/workflows/ci.yml`) calls the same script per job.
 - `scripts/check-all.sh images` (opt-in, needs Docker; not part of the default run) builds the images and runs every `deploy/test/smoke/*.sh`, including the web image test (`web-image.sh`). CI runs it as a separate job.
+- `scripts/check-all.sh e2e` (opt-in, needs Docker) runs the Playwright suite against the throwaway `gb-e2e` stack, Chromium by default; `E2E_PROJECTS="firefox webkit"` picks others. It installs missing browsers (headless shell for Chromium). CI runs it on Chromium; `.github/workflows/nightly.yml` runs Firefox and WebKit nightly.
+- `scripts/check-all.sh audit` runs `npm audit --audit-level=high` in `frontend/` and `--omit=dev` in `deploy/cli/jbrowse/`; the nightly workflow runs it too.
 
 ## Docker images (build from the repo root; context allowlist in `.dockerignore`)
 
