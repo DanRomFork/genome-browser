@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -12,8 +12,18 @@ import { formatLocation, type Region } from '../../src/genome/location'
 
 // GenomePage is under test, not the view: a stand-in that shows what it was given and counts mounts.
 const mounts: string[] = []
+const views: { accession: string; initialLocation: Region; onLocationChange?: (r: Region) => void }[] = []
 vi.mock('../../src/genome/AssemblyView', () => ({
-  AssemblyView: ({ assembly, initialLocation }: { assembly: Assembly; initialLocation: Region }) => {
+  AssemblyView: ({
+    assembly,
+    initialLocation,
+    onLocationChange,
+  }: {
+    assembly: Assembly
+    initialLocation: Region
+    onLocationChange?: (r: Region) => void
+  }) => {
+    views.push({ accession: assembly.accession, initialLocation, onLocationChange })
     useEffect(() => {
       mounts.push(assembly.accession)
     }, [assembly.accession])
@@ -303,6 +313,158 @@ describe('GenomePage', () => {
       renderWithProbe('/?assembly=GCF_999999999.1', list(first, second))
       await screen.findByText('Assembly GCF_999999999.1 is not available.')
       expect(screen.queryByRole('combobox')).toBeNull()
+    })
+  })
+
+  describe('the URL follows the view', () => {
+    function Probe() {
+      const location = useLocation()
+      const navigate = useNavigate()
+      return (
+        <>
+          <output data-testid="url">{location.pathname + location.search}</output>
+          <button
+            type="button"
+            onClick={() => {
+              void navigate(-1)
+            }}
+          >
+            back
+          </button>
+        </>
+      )
+    }
+
+    function setup(url: string, entries: string[] = [url]) {
+      mounts.length = 0
+      views.length = 0
+      const api: Api = {
+        catalog: {
+          listAssemblies: () => Promise.resolve([first, second]),
+          getJBrowseConfig: () => Promise.reject(new Error('unused')),
+        },
+      }
+      render(
+        <ApiProvider api={api}>
+          <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+            <Probe />
+            <GenomePage />
+          </MemoryRouter>
+        </ApiProvider>,
+      )
+    }
+    const url = () => screen.getByTestId('url').textContent
+    const region = (start: number, end: number): Region => ({ refName: 'NC_000001.1', start, end })
+    const latest = () => {
+      const v = views.at(-1)
+      if (!v?.onLocationChange) throw new Error('no view callback')
+      return v.onLocationChange
+    }
+
+    it('writes assembly and loc when the view reports a region', async () => {
+      setup('/')
+      await screen.findByText(/GCF_000000001\.1 at /)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000001.1%3A100..500')
+    })
+
+    it('replaces the history entry: Back goes to the entry before, not the previous loc', async () => {
+      const user = userEvent.setup()
+      setup('/?assembly=GCF_000000001.1', ['/elsewhere', '/?assembly=GCF_000000001.1'])
+      await screen.findByText(/GCF_000000001\.1 at /)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      act(() => {
+        latest()(region(199, 600))
+      })
+      expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000001.1%3A200..600')
+      await user.click(screen.getByRole('button', { name: 'back' }))
+      expect(url()).toBe('/elsewhere')
+    })
+
+    it('does not write when the loc is unchanged', async () => {
+      const user = userEvent.setup()
+      setup('/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500', [
+        '/elsewhere',
+        '/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500',
+      ])
+      await screen.findByText(/GCF_000000001\.1 at /)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      // Untouched URL text (a write would re-encode the colon), and still one entry on top of /elsewhere.
+      expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500')
+      await user.click(screen.getByRole('button', { name: 'back' }))
+      expect(url()).toBe('/elsewhere')
+    })
+
+    it('does not remount the view, and its initialLocation stays what it opened with', async () => {
+      setup('/')
+      await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:1\.\.1000/)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      act(() => {
+        latest()(region(199, 600))
+      })
+      expect(url()).toContain('loc=NC_000001.1')
+      expect(mounts).toEqual(['GCF_000000001.1'])
+      expect(views.at(-1)?.initialLocation).toEqual(region(0, 1000))
+      expect(screen.getByText(/GCF_000000001\.1 at NC_000001\.1:1\.\.1000/)).toBeTruthy()
+    })
+
+    it('keeps the off-assembly notice and the opening location after the URL is rewritten', async () => {
+      setup('/?loc=Bogus:1..5')
+      await screen.findByText(/is not on this assembly/)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      expect(url()).toBe('/?loc=NC_000001.1%3A100..500&assembly=GCF_000000001.1')
+      expect(screen.getByText(/is not on this assembly/).textContent).toContain('Bogus:1..5')
+      expect(views.at(-1)?.initialLocation).toEqual(region(0, 1000))
+      expect(mounts).toEqual(['GCF_000000001.1'])
+    })
+
+    it('keeps unrelated query parameters when writing the location', async () => {
+      setup('/?assembly=GCF_000000001.1&x=1')
+      await screen.findByText(/GCF_000000001\.1 at /)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      const params = new URLSearchParams(url().split('?')[1])
+      expect(params.get('x')).toBe('1')
+      expect(params.get('assembly')).toBe('GCF_000000001.1')
+      expect(params.get('loc')).toBe('NC_000001.1:100..500')
+    })
+
+    it('switching assembly resets what the page opened with: no stale notice, B at its default', async () => {
+      const user = userEvent.setup()
+      setup('/?assembly=GCF_000000001.1&loc=Bogus:1..5')
+      expect((await screen.findByText(/is not on this assembly/)).textContent).toContain('Bogus:1..5')
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Genome' }), 'GCF_000000002.1')
+      await screen.findByText('GCF_000000002.1 at NC_000001.1:1..1000')
+      expect(url()).toBe('/?assembly=GCF_000000002.1')
+      expect(screen.queryByText(/is not on this assembly/)).toBeNull()
+      expect(views.at(-1)?.initialLocation).toEqual(region(0, 1000))
+    })
+
+    it('after a switch the new view writes its region under the new assembly', async () => {
+      const user = userEvent.setup()
+      setup('/')
+      await screen.findByText(/GCF_000000001\.1 at /)
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Genome' }), 'GCF_000000002.1')
+      await screen.findByText(/GCF_000000002\.1 at /)
+      expect(url()).toBe('/?assembly=GCF_000000002.1')
+      expect(mounts).toEqual(['GCF_000000001.1', 'GCF_000000002.1'])
+      // The real view cancels its debouncer on unmount, so an old callback cannot fire after a
+      // switch (covered by the e2e specs); here the new view's callback must carry B.
+      act(() => {
+        latest()(region(9, 20))
+      })
+      expect(url()).toBe('/?assembly=GCF_000000002.1&loc=NC_000001.1%3A10..20')
     })
   })
 

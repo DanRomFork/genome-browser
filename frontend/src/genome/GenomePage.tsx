@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Assembly } from '../api/catalog'
@@ -57,18 +57,48 @@ export default function GenomePage() {
           if (accession !== assembly.accession) setParams({ assembly: accession })
         }}
       />
-      <AssemblyPage assembly={assembly} loc={params.get('loc')} />
+      <AssemblyPage
+        key={assembly.accession}
+        assembly={assembly}
+        loc={params.get('loc')}
+        onLocationChange={(region) => {
+          // The view owns its location: this only mirrors it into the URL (replace: panning adds no history entries).
+          // Other query parameters are kept.
+          const loc = formatLocation(region)
+          if (loc === params.get('loc')) return
+          setParams(
+            (prev) => {
+              const next = new URLSearchParams(prev)
+              next.set('assembly', assembly.accession)
+              next.set('loc', loc)
+              return next
+            },
+            { replace: true },
+          )
+        }}
+      />
     </>
   )
 }
 
-function AssemblyPage({ assembly, loc }: { assembly: Assembly; loc: string | null }) {
+function AssemblyPage({
+  assembly,
+  loc,
+  onLocationChange,
+}: {
+  assembly: Assembly
+  loc: string | null
+  onLocationChange: (r: Region) => void
+}) {
+  // The view and the notice are about the location the page opened with (keyed by accession), not the URL as the
+  // view later rewrites it; otherwise the off-assembly notice would vanish once the view reports its region.
+  const [openedWith] = useState(loc)
   // The spec does not forbid an empty list (an import always has one); never call defaultLocation on it.
   if (assembly.sequences.length === 0) {
     return <p role="alert">Assembly {assembly.accession} has no sequences.</p>
   }
   const fallback = defaultLocation(assembly.sequences)
-  const parsed = loc === null ? undefined : parseLocation(loc)
+  const parsed = openedWith === null ? undefined : parseLocation(openedWith)
   const resolved = parsed && resolveLocation(parsed, assembly.sequences)
   const location: Region = resolved ?? fallback
   const organism = assembly.organism.scientific_name
@@ -79,13 +109,18 @@ function AssemblyPage({ assembly, loc }: { assembly: Assembly; loc: string | nul
       <h2>
         <i>{organism}</i> {assembly.name}
       </h2>
-      {loc !== null && !resolved && (
+      {openedWith !== null && !resolved && (
         <p role="status">
-          Location &lsquo;{loc}&rsquo; is not on this assembly; showing {formatLocation(fallback)} instead.
+          Location &lsquo;{openedWith}&rsquo; is not on this assembly; showing {formatLocation(fallback)} instead.
         </p>
       )}
       <section aria-label="Genome view">
-        <AssemblyView key={assembly.accession} assembly={assembly} initialLocation={location} />
+        <AssemblyView
+          key={assembly.accession}
+          assembly={assembly}
+          initialLocation={location}
+          onLocationChange={onLocationChange}
+        />
       </section>
     </>
   )

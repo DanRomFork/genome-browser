@@ -181,6 +181,19 @@ export class LinearGenomeView {
     throw new Error(`no overlay block of track ${this.trackLabel} contains x=${String(x)} (bp ${String(bp)})`)
   }
 
+  /** Pan by dragging the tracks container horizontally by `dx` pixels (positive drags content right, so the view moves left). */
+  async pan(dx: number): Promise<void> {
+    const box = await this.tracksContainer.boundingBox()
+    if (!box) throw new Error('tracks container is not visible')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await this.page.mouse.move(x, y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(x + dx / 2, y, { steps: 5 })
+    await this.page.mouse.move(x + dx, y, { steps: 5 })
+    await this.page.mouse.up()
+  }
+
   /** Drag on the rubber band from one base position to another; the rubber-band menu opens. */
   async dragSelect(fromBp: number, toBp: number): Promise<void> {
     const box = await this.rubberband.boundingBox()

@@ -12,7 +12,15 @@ const GenomeView = lazy(loadGenomeView)
 
 const loading = <p role="status">Loading the genome view…</p>
 
-export function AssemblyView({ assembly, initialLocation }: { assembly: Assembly; initialLocation: Region }) {
+export function AssemblyView({
+  assembly,
+  initialLocation,
+  onLocationChange,
+}: {
+  assembly: Assembly
+  initialLocation: Region
+  onLocationChange?: (r: Region) => void
+}) {
   const { catalog } = useApi()
   const accession = assembly.accession
   const load = useCallback((signal: AbortSignal) => catalog.getJBrowseConfig(accession, signal), [catalog, accession])
@@ -64,7 +72,7 @@ export function AssemblyView({ assembly, initialLocation }: { assembly: Assembly
       }
     >
       <Suspense fallback={loading}>
-        <GenomeView config={config.value} initialLocation={initialLocation} />
+        <GenomeView config={config.value} initialLocation={initialLocation} onLocationChange={onLocationChange} />
       </Suspense>
     </ErrorBoundary>
   )
