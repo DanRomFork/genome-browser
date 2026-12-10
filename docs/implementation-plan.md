@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0, B1, B2, B3, B4, B5, B6.1, B6.4 and B6.2 done. Next: B6.3.
+**Status:** P and B0–B6 done. Next: F0.1.
 
 ## How the work runs
 
@@ -171,7 +171,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **B6.2** `seed-demo` with realistic example threads:
   - **B6.2a** The pure parts: gene picks, the script and the plan, built on the B6.4 annotation index.
   - **B6.2b** The seeder, the command and its database-backed tests.
-- **B6.3** *Aedes albopictus* import *(manual)*, on AalbF5 (GCF_035046485.1). Local only; never in CI.
+- **B6.3** *Aedes albopictus* import *(manual)*, on AalbF5 (GCF_035046485.1). Local only; never in CI. Done 2026-12-10: `GCF_035046485.1_AalbF5`, release `RS_2024_01` → set `ncbi-refseq-rs_2024_01`; 1,497 sequences (HiC scaffolds); download ≈ 430 MB; `sequence/` 415 MB, set 25 MB; API index 25,332 genes and 39,328 transcripts (4.5 s); `seed-demo` seeded 8 threads and a second run reported "already there".
 
 **Done when:** every critical case passes at the domain, DB and HTTP layers; the API is feature-complete for the prototype.
 
