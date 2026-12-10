@@ -20,7 +20,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pretest": "npm run gen:api",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:up": "node e2e/support/stack-cli.ts up",
+    "e2e:down": "node e2e/support/stack-cli.ts down",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -28,9 +31,11 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
     "@redocly/cli": "2.87.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

@@ -1,0 +1,22 @@
+# Browser-test stack, driven by frontend/e2e/support/stack.ts:
+#   docker compose -p gb-e2e --env-file deploy/e2e.env -f deploy/compose.yaml -f deploy/compose.e2e.yaml ...
+# Own project, volume and port (8443): it never touches the dev stack or ./data.
+services:
+  postgres:
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql]
+  api:
+    ports: !reset []
+    environment:
+      ALLOWED_ORIGINS: https://localhost:${E2E_WEB_PORT:-8443}
+    volumes: [e2e-data:/data:ro]
+  web:
+    environment:
+      HSTS_MAX_AGE: "31536000"
+    ports: !override ["127.0.0.1:${E2E_WEB_PORT:-8443}:443"]
+    volumes: [e2e-data:/srv/data:ro]
+  cli:
+    volumes: [e2e-data:/data, ../test/fixtures/tiny:/fixtures:ro]
+
+volumes:
+  e2e-data:

@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.31 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.32 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.32:**
+- F0.4: the Playwright harness (§13, D29) boots a throwaway Compose stack per run on `https://localhost:8443`, with a tmpfs database, the tiny fixture and seeded users, and fails any test on a CSP violation.
 
 **Changes in v0.31:**
 - F0.3: nginx security headers (CSP with the WebAssembly additions, HSTS from `HSTS_MAX_AGE`), cache rules, dot-file 404s, a 128 KB body limit and a per-IP login limit (§6.4, §8).
@@ -603,7 +606,7 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 
 ## 13. Build order, tests, measurements
 
-**Build order and tests.** The milestones and their "done when" gates are in `docs/implementation-plan.md`. The test layers and the critical cases are in D29.
+**Build order and tests.** The milestones and their "done when" gates are in `docs/implementation-plan.md`. The test layers and the critical cases are in D29. The browser tests live in `frontend/e2e/` and run against their own Compose project (`gb-e2e`), so they never touch the dev stack.
 
 **When hosting is triggered [H]:** register the domain, create the server, deploy the same Compose stack with Let's Encrypt, set up pgBackRest and the uptime checks, run the restore drill, send invites.
 

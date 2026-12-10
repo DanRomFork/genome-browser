@@ -19,3 +19,7 @@ deploy/certs/*
 
 # Temp env file created by deploy/test/smoke/compose.sh
 .smoke-env.*
+
+frontend/e2e/.state/
+frontend/playwright-report/
+frontend/test-results/

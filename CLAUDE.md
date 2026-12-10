@@ -31,6 +31,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 - Coordinates are 0-based, half-open in the API, storage and domain code. 1-based inclusive numbering is for UI display only, converted in one helper.
 - Warnings are fatal (sbt-tpolecat). Generated code under `src_managed` is exempt via `-Wconf` in `build.sbt`; don't add other exemptions.
 - Frontend unit tests live in `frontend/test/`, not beside the source. Generated `src/api/schema.d.ts` is excluded from ESLint and Prettier.
+- Browser tests live in `frontend/e2e/test/`, import `test` and `expect` from `../support/fixtures.ts`, fail on any CSP violation, and sign in with the `signedIn` fixture rather than the login form (nginx's login limit is shared by all tests).
 - Scala 2.13 rather than 3, because guardrail only generates 2.13 code and mixing 2.13 and Scala 3 builds of http4s and circe clashes (D24).
 
 ## Commands

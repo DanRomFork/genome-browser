@@ -55,6 +55,16 @@ Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0
 - `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and excluded from ESLint and Prettier. It also runs automatically before dev, build, test, typecheck and lint.
 - `scripts/check-all.sh frontend` runs, in order: `lint:api`, `lint`, `format:check`, `typecheck`, `test`, `build`.
 
+## Browser tests (Playwright, run from `frontend/`)
+
+- Needs Docker. Specs live in `frontend/e2e/test/`; the harness in `frontend/e2e/support/`. Import `test` and `expect` from `../support/fixtures.ts`.
+- One-time browsers: `npx playwright install --only-shell chromium firefox webkit` (the full `chromium` build is only needed for `--headed` or `--ui`).
+- Run: `npm run e2e` (all projects: chromium, firefox, webkit; `npx playwright test --project=chromium` for one). The first run builds the api and cli images, several minutes cold.
+- Each run boots a throwaway Compose project `gb-e2e` (`deploy/compose.yaml` + `deploy/compose.e2e.yaml`, env from `deploy/e2e.env`, never `deploy/.env`) on `https://localhost:8443`: Postgres on tmpfs, the `test/fixtures/tiny` import, and seeded users alice and bob (written to `frontend/e2e/.state/users.json`). It is removed afterwards and never touches the dev stack. Use `E2E_WEB_PORT` or `E2E_BASE_URL` to change the address.
+- `E2E_REUSE=1 npm run e2e` keeps a healthy stack and reuses it; `npm run e2e:up` and `npm run e2e:down` manage it by hand. After a frontend change, refresh the bundle with `docker compose -p gb-e2e --env-file deploy/e2e.env -f deploy/compose.yaml -f deploy/compose.e2e.yaml up -d --build web`. One `gb-e2e` stack per machine at a time.
+- Fixtures: `csp` runs automatically and fails a test on any CSP violation (`csp.take()` returns and clears them, for tests that expect one). `users` gives the seeded accounts. `signedIn(user)` sets the session cookie; use it instead of the login form.
+- Login limit: nginx allows 10 logins per minute per IP (burst 10), and every test shares that bucket. Only login-flow specs should call `/login`; all others use `signedIn`.
+
 ## Test fixtures (run from the repo root)
 
 - Shared NCBI-shaped fixtures live in `test/fixtures/tiny/` (assembly `GCF_000000001.1_spike`, laid out like NCBI's download tree). Never edit them by hand.
