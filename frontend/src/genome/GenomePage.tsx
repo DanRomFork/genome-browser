@@ -2,13 +2,14 @@ import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Assembly } from '../api/catalog'
+import { AssemblySwitcher } from './AssemblySwitcher'
 import { AssemblyView } from './AssemblyView'
 import { defaultLocation, formatLocation, parseLocation, resolveLocation, type Region } from './location'
 import { useAsync } from './useAsync'
 
 export default function GenomePage() {
   const { catalog } = useApi()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const load = useCallback((signal: AbortSignal) => catalog.listAssemblies(signal), [catalog])
   const assemblies = useAsync(load)
 
@@ -46,7 +47,19 @@ export default function GenomePage() {
     )
   }
 
-  return <AssemblyPage assembly={assembly} loc={params.get('loc')} />
+  return (
+    <>
+      {/* Push, not replace: switching genome is a navigation Back should undo. Setting only `assembly` drops `loc`. */}
+      <AssemblySwitcher
+        assemblies={list}
+        current={assembly.accession}
+        onSelect={(accession) => {
+          if (accession !== assembly.accession) setParams({ assembly: accession })
+        }}
+      />
+      <AssemblyPage assembly={assembly} loc={params.get('loc')} />
+    </>
+  )
 }
 
 function AssemblyPage({ assembly, loc }: { assembly: Assembly; loc: string | null }) {

@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Link, MemoryRouter } from 'react-router'
+import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Assembly } from '../../src/api/catalog'
@@ -213,6 +213,97 @@ describe('GenomePage', () => {
     await screen.findByText(/GCF_000000002\.1 at /)
     expect(mounts).toEqual(['GCF_000000001.1', 'GCF_000000002.1'])
     expect(screen.queryByText(/GCF_000000001\.1 at /)).toBeNull()
+  })
+
+  describe('assembly switcher', () => {
+    function Probe() {
+      const location = useLocation()
+      const navigate = useNavigate()
+      return (
+        <>
+          <output data-testid="url">{location.pathname + location.search}</output>
+          <button
+            type="button"
+            onClick={() => {
+              void navigate(-1)
+            }}
+          >
+            back
+          </button>
+        </>
+      )
+    }
+
+    function renderWithProbe(url: string, listAssemblies: () => Promise<Assembly[]>) {
+      const api: Api = {
+        catalog: { listAssemblies, getJBrowseConfig: () => Promise.reject(new Error('unused')) },
+      }
+      render(
+        <ApiProvider api={api}>
+          <MemoryRouter initialEntries={[url]}>
+            <Probe />
+            <GenomePage />
+          </MemoryRouter>
+        </ApiProvider>,
+      )
+    }
+
+    const url = () => screen.getByTestId('url').textContent
+
+    it('shows the switcher with the current assembly selected', async () => {
+      renderWithProbe('/?assembly=GCF_000000002.1', list(first, second))
+      const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Genome' })
+      expect(select.value).toBe('GCF_000000002.1')
+      expect(screen.getAllByRole('option')).toHaveLength(2)
+    })
+
+    it('selects the first assembly when none is requested', async () => {
+      renderWithProbe('/', list(first, second))
+      const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Genome' })
+      expect(select.value).toBe('GCF_000000001.1')
+    })
+
+    it('switching drops loc, remounts the view at the default location, and Back undoes it', async () => {
+      const user = userEvent.setup()
+      mounts.length = 0
+      renderWithProbe('/?assembly=GCF_000000001.1&loc=NC_000002.1:1001..2000', list(first, second))
+      await screen.findByText('GCF_000000001.1 at NC_000002.1:1001..2000')
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Genome' }), 'GCF_000000002.1')
+      await screen.findByText('GCF_000000002.1 at NC_000001.1:1..1000')
+      expect(url()).toBe('/?assembly=GCF_000000002.1')
+      expect(screen.queryByText(/GCF_000000001\.1 at /)).toBeNull()
+      expect(mounts).toEqual(['GCF_000000001.1', 'GCF_000000002.1'])
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Genome' }).value).toBe('GCF_000000002.1')
+
+      await user.click(screen.getByRole('button', { name: 'back' }))
+      await screen.findByText('GCF_000000001.1 at NC_000002.1:1001..2000')
+      expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000002.1:1001..2000')
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Genome' }).value).toBe('GCF_000000001.1')
+    })
+
+    it('is absent while loading', () => {
+      renderWithProbe('/', () => new Promise<Assembly[]>(() => undefined))
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('is absent after a load failure', async () => {
+      renderWithProbe('/', () => Promise.reject(new ApiFailure(503, 'down', 'unavailable')))
+      await screen.findByRole('alert')
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('is absent for an empty catalog', async () => {
+      renderWithProbe('/', list())
+      await screen.findByText(/No assemblies are imported yet/)
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('is absent for an unknown assembly', async () => {
+      renderWithProbe('/?assembly=GCF_999999999.1', list(first, second))
+      await screen.findByText('Assembly GCF_999999999.1 is not available.')
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
   })
 
   it('aborts the catalog request on unmount', () => {
