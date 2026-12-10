@@ -78,6 +78,16 @@ docker compose -f deploy/compose.yaml run --rm cli genome-browser comment hide -
 
 Hides a comment. The thread leaves the track once no visible comment is left. Hiding an already hidden comment does nothing. Exit codes: 0 hidden or already hidden; 1 failure; 2 invalid id (not a lowercase UUID); 3 the author deleted the comment, which stays deleted; 4 no comment with that id.
 
+## Seed demo discussions
+
+The database must be up (`up -d`), and at least one assembly imported.
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cli genome-browser seed-demo
+```
+
+Adds fictional threads and comments to every imported assembly (or only `--assembly <accession>`, repeatable), reading the gene models from `./data`. Safe to run again: a second run reports "already there" and changes nothing. Demo accounts (`@demo.test`) get random passwords that are never printed; to sign in as one, run `reset-link create --email <name>@demo.test`. The thread links on stdout do not open anything yet (frontend milestone F3.7). Exit codes: 0 seeded or already there; 1 failure; 2 invalid accession; 3 a demo thread was changed by hand or conflicts with different content (the other threads are still seeded); 4 no assembly registered, unknown assembly, or missing annotation file.
+
 ## Development
 
 See `docs/` for the plan and design, and `.claude/skills/build-test/SKILL.md` for build, test and run commands. `genome-browser seed-e2e` creates fixture users for the browser tests; it refuses unless `E2E_SEED=1` is set and the database has no accounts.

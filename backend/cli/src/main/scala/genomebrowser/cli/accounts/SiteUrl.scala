@@ -4,10 +4,12 @@ import cats.MonadThrow
 import cats.effect.std.Env
 import genomebrowser.db.EnvVars
 import genomebrowser.domain.accounts.SecretToken
+import genomebrowser.domain.comments.ThreadId
 
 final case class SiteUrl private (value: String) {
   def inviteLink(token: SecretToken): String = s"$value/signup#invite=${token.value}"
   def resetLink(token: SecretToken): String = s"$value/reset-password#token=${token.value}"
+  def threadLink(id: ThreadId): String = s"$value/t/${id.value}"
 }
 
 object SiteUrl {
