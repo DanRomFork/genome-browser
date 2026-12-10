@@ -105,6 +105,39 @@ export class LinearGenomeView {
     const start1 = /:([\d,]+)\.\./.exec(location)?.[1]?.replaceAll(',', '')
     if (!start1) throw new Error(`cannot parse the location '${location}'`)
     await expect.poll(async () => (await this.region()).start).toBe(Number(start1) - 1)
+    await this.waitForBlocks()
+  }
+
+  /** Type into the location box and press Enter; the caller waits for what it expects (region, suggestions). */
+  async search(text: string): Promise<void> {
+    await this.locationBox.fill(text)
+    await this.locationBox.press('Enter')
+  }
+
+  /** The autocomplete suggestion (listbox option) with this name. */
+  suggestion(name: string | RegExp): Locator {
+    return this.page.getByRole('option', { name })
+  }
+
+  /** Poll until the displayed region satisfies the predicate. */
+  async waitForRegion(pred: (region: Region) => boolean): Promise<Region> {
+    let last: Region | undefined
+    await expect
+      .poll(async () => {
+        try {
+          last = await this.region()
+        } catch {
+          return false
+        }
+        return pred(last)
+      })
+      .toBe(true)
+    if (!last) throw new Error('no region')
+    return last
+  }
+
+  /** Wait until every drawn block overlaps the displayed region (old blocks gone) and is done drawing. */
+  async waitForBlocks(): Promise<void> {
     // Blocks are aligned to their own grid, not to the view start: wait until every block on the page overlaps the
     // new region (old blocks gone) and is done drawing.
     await expect
