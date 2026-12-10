@@ -191,7 +191,8 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### F1 Genome view
 
 - **F1.1** The frontend loads the browser config from the API.
-- **F1.2** Gene search, with an e2e test ("search, then the view lands on the gene").
+- **F1.1d** A small genome switcher (moved forward from F5.1; maintainer, 2026-12-11).
+- **F1.2** Gene search, with an e2e test ("search, then the view lands on the gene"). The URL follows the view (`?assembly=…&loc=ref:start..end`, 1-based like JBrowse's location box).
 - **F1.3** *Culex* searchable at https://localhost *(manual)*.
 
 **Done when:** gene search e2e is green; *Culex* is searchable at https://localhost.
@@ -230,7 +231,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 ### F5 Demo readiness
 
-- **F5.1** Assembly switcher, CI-tested with the second tiny fixture.
+- **F5.1** Assembly switcher polish (the basic switcher is F1.1d), CI-tested with the second tiny fixture.
 - **F5.2** Bytes-per-navigation measurement (`frontend/e2e/test/measure/`, local only), written into the system design §2.
 - **F5.3** The nightly cross-browser and dependency-audit workflow (added in F0.6) is green.
 - **F5.4** Root README: the three-command demo (start, import, seed).
