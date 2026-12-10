@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.26 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.27 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.27:**
+- B6.2a: `cli` plans the demo seed (`genomebrowser.cli.demo`): a deterministic gene pick per scenario from the annotation index, a fixed script of fictional `@demo.test` users and Markdown threads, and a plan checked in full before any write (placeholders, allowed links, timelines, authorship, feature claims resolved as the API would). Not yet a command (B6.2b).
 
 **Changes in v0.26:**
 - B6.4c: the server verifies a thread's feature context (D37). `PUT /threads/{id}` takes `feature_context` as `{annotation_set_id, feature_id, part}`; the server finds the feature in the set's annotation index and computes the label (§4.3, §5.3). A mismatch is 400; an unreadable annotation file is 503 for requests with a feature context. Migration V5 clears feature contexts stored before and renames `feature_type` to `feature_part`.
