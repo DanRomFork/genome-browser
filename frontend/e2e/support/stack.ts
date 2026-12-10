@@ -8,6 +8,7 @@ import { baseURL } from './base-url.ts'
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../../..')
 const deployDir = resolve(repoRoot, 'deploy')
+const frontendDir = resolve(repoRoot, 'frontend')
 
 export const usersFile = resolve(here, '../.state/users.json')
 
@@ -99,6 +100,16 @@ export async function canReuse(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+// The web service bind-mounts frontend/dist-probe; build it before compose creates the mount.
+export function buildProbe(): void {
+  const vite = resolve(frontendDir, 'node_modules/vite/bin/vite.js')
+  execFileSync(process.execPath, [vite, 'build', '--config', 'vite.probe.config.ts'], {
+    cwd: frontendDir,
+    stdio: 'inherit',
+    timeout: minutes(5),
+  })
 }
 
 async function boot(): Promise<void> {

@@ -1,7 +1,8 @@
-import { down, up } from './stack.ts'
+import { buildProbe, down, up } from './stack.ts'
 
 const command = process.argv[2]
 if (command === 'up') {
+  buildProbe()
   await up()
 } else if (command === 'down') {
   down()

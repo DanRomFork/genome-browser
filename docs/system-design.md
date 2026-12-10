@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.32 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.33 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.33:**
+- F0.5: the JBrowse probe (e2e only) confirmed the right-click rules on JBrowse 4.3.0: JBrowse gives the transcript or gene, never the exon, so §11 finds exon or intron from the click position.
 
 **Changes in v0.32:**
 - F0.4: the Playwright harness (§13, D29) boots a throwaway Compose stack per run on `https://localhost:8443`, with a tmpfs database, the tiny fixture and seeded users, and fails any test on a CSP violation.
@@ -583,7 +586,7 @@ The design is for mosquito genomes. If the demo shows the lab's interest is huma
 - **Embedding.** The web app renders `@jbrowse/react-linear-genome-view2` and passes the comments plugin in. Its config comes from `/assemblies/{asm}/jbrowse-config`.
 - **Comment track.** A custom feature adapter (extends JBrowse's base feature adapter): `getRefNames` returns the catalog sequence names; `getFeatures(region)` calls `/markers` and emits one feature per thread, or density bins.
 - **Ruler selection.** Adds "Comment on this range" to the LinearGenomeView rubber-band menu. If the selection covers more than one region, the item shows why it's unavailable instead.
-- **Right-click on a feature.** Adds "Comment on this feature" to the feature track's context menu. The client sends the GFF3 ID of the gene or transcript, the part clicked (`gene`, `transcript`, `exon` or `intron`) and that part's span, and shows the label the server returns (e.g. "exon 3 of transcript XM_… (gene LOC…)"). The client builds no labels.
+- **Right-click on a feature.** Adds "Comment on this feature" to the feature track's context menu. The client sends the GFF3 ID of the gene or transcript, the part clicked (`gene`, `transcript`, `exon` or `intron`) and that part's span, and shows the label the server returns (e.g. "exon 3 of transcript XM_… (gene LOC…)"). The client builds no labels. JBrowse reports only the transcript or gene, so the exon or intron comes from the click position matched against the transcript's children (F0.5 probe; `docs/spike-results.md`).
   - **Exon numbers are computed by the server, from the transcript's 5′ end** (D37). On a minus-strand transcript, exon 1 is the rightmost exon. Numbering left to right on the screen gets every minus-strand label wrong, so the plugin must not number exons itself.
 - **Thread panel.** Spike result: in `@jbrowse/react-linear-genome-view2` 4.3.0 a JBrowse widget opens as a modal (`ModalWidget` from `@jbrowse/embedded-core`), not a side drawer. The fallback works: an ordinary React panel in our app next to the view, fed by a store the menu handlers write to. Decided in D30: our own side panel, not the modal; see `docs/spike-results.md` section 4.
 - **Coordinates in the UI.** Every displayed position is `start + 1 … end` (1-based, inclusive). Conversion happens in one helper used everywhere.

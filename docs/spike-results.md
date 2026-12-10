@@ -75,6 +75,19 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 
 **Addendum, 2026-12-10 (F0.3):** this policy missed the WASM decoder. The spike used plain `Gff3Adapter` and an uncompressed FASTA, so it never loaded the bgzip decoder. With the real data path (`BgzipFastaAdapter`, `Gff3TabixAdapter`), the decoder's inlined `data:application/wasm` module was blocked and the gene and sequence tracks broke. The policy now adds `'wasm-unsafe-eval'` to `script-src` and `data:` to `connect-src`; no violations in Chromium, Firefox or WebKit. The current policy is in system design section 8.
 
+## F0.5 probe
+
+2026-12-10 · `frontend/probe/` and `frontend/e2e/test/probe.spec.ts`: JBrowse 4.3.0 in Chromium, Firefox and WebKit, against the real nginx headers and the tiny fixture (bgzip/tabix tracks).
+
+- **CSP:** no violations with real JBrowse rendering of the bgzip/tabix tracks. The F0.3 policy holds unchanged.
+- **Ids:** `feature.get('id')` is the GFF3 `ID` (e.g. `rna-XM_900001.1`). `feature.id()` is an internal id and differs.
+- **Targets:** a right-click on a transcript row gives that mRNA, its parent gene and its child exons. A right-click just above the gene's bottom edge (the label strip) gives the gene, with no parent.
+- **Exon or intron:** JBrowse never says which exon was clicked. Take the click coordinate (`view.pxToBp(clientX - tracksContainer.left)`) and match it against the transcript's children; at 5 bp/px this is within about 1 bp of the aim.
+- **Child order:** children come in ascending start order on both strands. Minus-strand exon numbering must be computed, as the server does (D37).
+- **Drag selection:** a drag aimed at 1000→2000 selected 996–1999. Selections are pixel-quantised, so show the exact range to the user before posting (F3).
+- **Blocks:** JBrowse draws each track in blocks on its own grid (at 5 kb over 988 px, about 800 px and 187 px; blocks such as 1945..2916 and 2917..3888), each with its own `canvas-feature-overlay`. A feature crossing a block edge is drawn in each block, and hover highlights are per block.
+- **Canary:** the probe at `/__probe/` exists only in the e2e stack. `dist-probe/` never reaches `dist/` or the production image. It stays as the upgrade check for the JBrowse pin.
+
 ## Follow-ups
 
 - Docs: system design §11, §12 and "Sources checked" say "drawer widgets in the embedded LGV"; in 4.3.0 they are modal.

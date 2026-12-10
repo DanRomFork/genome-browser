@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P and B0–B6 done; F0.1–F0.4 done. Next: F0.5.
+**Status:** P and B0–B6 done; F0.1–F0.5 done. Next: F0.6.
 
 ## How the work runs
 
@@ -210,7 +210,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **F3.2** Marker track plugin: adapter, density bins, marker labels from `feature_label`.
 - **F3.3** Own side panel, read-only (D30).
 - **F3.4** Rubber-band create ("comment on this range").
-- **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). A trial of the F0.5 probe confirmed on JBrowse 4.3.0: `feature.get('id')` is the GFF3 `ID` (`id()` is adapter-generated); a right-click on a transcript row gives that mRNA, on the gene label the gene; JBrowse never gives the exon, so exon or intron comes from the click position (`view.pxToBp`) matched against the transcript's children.
+- **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`, not `id()`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). Confirmed by the F0.5 probe tests on JBrowse 4.3.0: a right-click on a transcript row gives that mRNA, with its parent gene and child exons; a right-click on the gene's label gives the gene (`gene` is sent only then). JBrowse never says which exon was clicked, so exon or intron comes from the click coordinate (`view.pxToBp`) against the transcript's children. For F3: JBrowse draws each track in blocks, each with its own overlay, and a feature crossing a block edge is drawn in each block, so hover and click handling must resolve the block under the pointer.
 - **F3.6** Reply and delete own comment.
 - **F3.7** Permalink route `/t/{id}`.
 - **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400").

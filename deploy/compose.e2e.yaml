@@ -14,7 +14,9 @@ services:
     environment:
       HSTS_MAX_AGE: "31536000"
     ports: !override ["127.0.0.1:${E2E_WEB_PORT:-8443}:443"]
-    volumes: [e2e-data:/srv/data:ro]
+    volumes:
+      - e2e-data:/srv/data:ro
+      - ../frontend/dist-probe:/usr/share/nginx/html/__probe:ro
   cli:
     volumes: [e2e-data:/data, ../test/fixtures/tiny:/fixtures:ro]
 
