@@ -73,6 +73,8 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 - `worker-src 'none'` holds only with main-thread RPC. Web-worker rendering would need `worker-src 'self'`, `connect-src blob:` and a custom worker entry that registers our plugin; not needed for the prototype.
 - The CSP must be checked on a production build; the Vite dev server injects inline scripts.
 
+**Addendum, 2026-12-10 (F0.3):** this policy missed the WASM decoder. The spike used plain `Gff3Adapter` and an uncompressed FASTA, so it never loaded the bgzip decoder. With the real data path (`BgzipFastaAdapter`, `Gff3TabixAdapter`), the decoder's inlined `data:application/wasm` module was blocked and the gene and sequence tracks broke. The policy now adds `'wasm-unsafe-eval'` to `script-src` and `data:` to `connect-src`; no violations in Chromium, Firefox or WebKit. The current policy is in system design section 8.
+
 ## Follow-ups
 
 - Docs: system design §11, §12 and "Sources checked" say "drawer widgets in the embedded LGV"; in 4.3.0 they are modal.

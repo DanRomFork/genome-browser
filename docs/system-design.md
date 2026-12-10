@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.30 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.31 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.31:**
+- F0.3: nginx security headers (CSP with the WebAssembly additions, HSTS from `HSTS_MAX_AGE`), cache rules, dot-file 404s, a 128 KB body limit and a per-IP login limit (§6.4, §8).
 
 **Changes in v0.30:**
 - F0.2: the web image (nginx on Alpine, serving the built app and proxying `/api/`) is the Compose `web` service on `https://localhost`, with a self-signed certificate made at start unless `deploy/certs/` has `tls.crt` and `tls.key` (§3.1).
@@ -464,7 +467,7 @@ Layout (written by `import.sh`, read by the CLI and the config builder):
 
 ### 6.4 Caching genome files
 
-Annotation sets are immutable (HLD D4) and every set gets its own directory, so a URL's content never changes. nginx serves `/data/` with `Cache-Control: public, max-age=31536000, immutable`. Browsers re-use cached ranges on later visits, and in v2 the CDN can cache everything without an invalidation step. nginx denies dot-files under `/data/`.
+Annotation sets are immutable (HLD D4) and every set gets its own directory, so a URL's content never changes. nginx serves `/data/` and `/assets/` with `Cache-Control: public, max-age=31536000, immutable`; the app shell (`/`) is `no-cache`. Imports are written once and never change in place, so the long lifetime is safe. Error responses carry no `Cache-Control`, so a 404 is never cached. Browsers re-use cached ranges on later visits, and in v2 the CDN can cache everything without an invalidation step. nginx answers 404 for dot-files and dot-directories under `/data/` (import locks and temp files), so their existence is not revealed.
 
 ### 6.5 Account deletion
 
@@ -518,12 +521,14 @@ Demo seeding (B6.2b): `seed-demo [--assembly ACC]... [--data-dir DIR]` fills eac
 
 **Security** (built in [P], enforced the same way locally and when hosted)
 
-- HTTPS only, HSTS.
-- Content Security Policy: scripts only from the site itself. JBrowse's UI library (emotion) injects styles at runtime, so `style-src 'unsafe-inline'` is needed (nonces would not cover emotion's inserted `<style>` elements without extra work). JBrowse also uses a data-URI image, so `img-src 'self' data:`. Full policy and `worker-src 'none'` (main-thread RPC) in `docs/spike-results.md` section 7, verified on a production build. Web-worker rendering would need `worker-src 'self'` and `connect-src blob:`.
+- HTTPS only. `Strict-Transport-Security: max-age=${HSTS_MAX_AGE}` on every response: the web image defaults to 31536000 and Compose to 0 locally (which also clears a browser's stored HSTS). The web container refuses to start unless `HSTS_MAX_AGE` is a whole number of seconds. No `includeSubDomains` or `preload`.
+- Response headers, set by nginx on every response (errors, 404s, 413, 429 and proxied API responses included): `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (thread URLs never leak to linked sites). `server_tokens off`.
+- The CSP keeps scripts to the site itself (no JavaScript `eval`, no off-site connections). JBrowse's UI library (emotion) injects styles at runtime, so `style-src 'unsafe-inline'` is needed (nonces would not cover emotion's inserted `<style>` elements without extra work). JBrowse also uses a data-URI image, so `img-src 'self' data:`. Its bgzip/tabix decoder is WebAssembly, loaded from a `data:` URL: `'wasm-unsafe-eval'` lets the page compile it and `connect-src data:` lets it fetch the URL. The day-1 spike CSP lacked both because its files were uncompressed (`docs/spike-results.md` section 7). `worker-src 'none'` holds with main-thread RPC; web-worker rendering would need `worker-src 'self'` and `connect-src blob:`.
 - Comment text is Markdown with raw HTML off and a link-scheme allowlist (D27); previews are plain text.
 - Invite and reset tokens: random, stored hashed, single use, expire after 7 days. An invite works only for the email address it was issued to. They sit in the URL fragment (`/signup#invite=…`, `/reset-password#token=…`), so they never reach server logs or `Referer`.
 - `SITE_URL` (CLI environment, default `https://localhost`) is the origin the printed links use. Set it in `deploy/.env` to the public origin the web app is served from.
-- Rate limits as in section 4.4. Request body size limited in nginx.
+- Rate limits as in section 4.4, plus a per-IP login limit in nginx: `POST /api/v1/login` (with or without a trailing slash) allows 10 a minute with a burst of 10. A blocked request gets 429 `rate_limited` with `Retry-After: 6`, in the same `ApiError` shape as the API's own 429. Local clients reach nginx from the Docker gateway address, so they share one bucket.
+- Request bodies over 128 KB get 413 from nginx, as its own HTML page rather than the API's JSON error. Accepted because the largest valid request is under 60 KB.
 - Dependency override in the CLI image: `@jbrowse/cli` 4.3.0 depends on `decompress` (≤ 4.2.1, no patched release; GHSA-mp2f-45pm-3cg9 critical, GHSA-h39j-r5qq-r9mm, GHSA-jwp9-9v96-94mx: archive extraction can write outside the target directory). `deploy/cli/jbrowse/package.json` overrides it with the maintained fork `npm:@xhmikosr/decompress@11.1.4` (also past GHSA-hrh2-vp3x-79xf). Only `jbrowse create`/`upgrade` extract archives; we run only `jbrowse text-index`, which never loads `decompress` and which the CLI smoke test exercises (so the fork itself is untested; it only matters for create/upgrade). If a jbrowse command fails with a `decompress` import error, this override is the first suspect; drop it once JBrowse ships a fix. Details in `deploy/cli/Dockerfile`.
 - [H] PostgreSQL listens only inside the Docker network. SSH by key only; firewall allows ports 22, 80 and 443.
 

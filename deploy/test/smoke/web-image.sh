@@ -164,16 +164,122 @@ grep -q ' xfp=https ' <<<"$body" || fail "X-Forwarded-Proto not forced to https:
 grep -q 'uri=/api/v1/health$' <<<"$body" || fail "path altered: $body"
 expect_status 200 /api/v1/health
 
+echo "web-image: security headers, cache, limits"
+csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+# rawheaders PATH [curl args]: response headers with case kept, CRs stripped (container NAME in $target).
+target=$web
+rawheaders() { local p=$1; shift; docker exec "$target" curl -sk -o /dev/null -D - "$@" "https://localhost$p" | tr -d '\r'; }
+rhdr() { grep -i "^$1:" <<<"$2" | head -1 | sed -E 's/^[^:]+: *//'; }
+rcount() { { grep -ci "^$1:" <<<"$2" || true; } | head -1; }
+# check_sec LABEL HEADERS HSTS_VALUE: the four security headers exactly once, nothing leaking the stack.
+check_sec() {
+  local l=$1 h=$2 want=$3 n
+  for n in content-security-policy strict-transport-security x-content-type-options referrer-policy; do
+    [ "$(rcount $n "$h")" = 1 ] || fail "$l: header $n appears $(rcount $n "$h") times: $h"
+  done
+  [ "$(rhdr content-security-policy "$h")" = "$csp" ] || fail "$l: CSP differs: $(rhdr content-security-policy "$h")"
+  [ "$(rhdr strict-transport-security "$h")" = "max-age=$want" ] || fail "$l: HSTS: $(rhdr strict-transport-security "$h")"
+  [ "$(rhdr x-content-type-options "$h")" = nosniff ] || fail "$l: X-Content-Type-Options: $h"
+  [ "$(rhdr referrer-policy "$h")" = no-referrer ] || fail "$l: Referrer-Policy: $h"
+  [ -z "$(rhdr x-powered-by "$h")" ] || fail "$l: X-Powered-By present: $h"
+  [ "$(rhdr server "$h")" = nginx ] || fail "$l: Server header: '$(rhdr server "$h")'"
+}
+immutable="public, max-age=31536000, immutable"
+# expect_resp LABEL PATH STATUS CACHE_CONTROL(or "-" for absent) [curl args]
+expect_resp() {
+  local l=$1 p=$2 st=$3 cc=$4 h; shift 4
+  h="$(rawheaders "$p" "$@")"
+  head -1 <<<"$h" | grep -q " $st" || fail "$l ($p): expected $st: $(head -1 <<<"$h")"
+  check_sec "$l" "$h" 31536000
+  if [ "$cc" = - ]; then
+    [ -z "$(rhdr cache-control "$h")" ] || fail "$l ($p): Cache-Control on a $st: $(rhdr cache-control "$h")"
+  else
+    [ "$(rhdr cache-control "$h")" = "$cc" ] || fail "$l ($p): Cache-Control '$(rhdr cache-control "$h")' (want '$cc')"
+  fi
+}
+docker exec "$web" sh -c 'mkdir -p /srv/data/acc/.hidden && echo x > /srv/data/.x && echo x > /srv/data/.import.lock \
+  && echo x > /srv/data/acc/.hidden/f'
+expect_resp "root" / 200 no-cache
+expect_resp "deep link" /t/some/deep/link 200 no-cache
+expect_resp "asset" "/assets/$asset" 200 "$immutable"
+expect_resp "data file" /data/acc/f.bin 200 "$immutable"
+expect_resp "data range" /data/acc/f.bin 206 "$immutable" -H 'Range: bytes=0-9'
+expect_resp "missing asset" /assets/missing.js 404 -
+expect_resp "missing data" /data/missing 404 -
+expect_resp "data dir" /data/acc/ 404 -
+expect_resp "dot-file" /data/.x 404 -
+expect_resp "import lock" /data/.import.lock 404 -
+expect_resp "hidden dir" /data/acc/.hidden/f 404 -
+expect_resp "encoded dot-file" /data/%2Ex 404 -
+expect_resp "encoded dot-dir" /data/acc/%2Ehidden/f 404 -
+expect_resp "proxied api" /api/v1/health 200 -
+expect_resp "proxied api (gzip client)" /api/v1/health 200 - -H 'Accept-Encoding: gzip'
+# A dot-file's existence must not be revealed: same status and body as a missing file in /data/.
+[ "$(c https://localhost/data/.x)" = "$(c https://localhost/data/nothing-here)" ] || fail "dot-file 404 body differs from a plain 404"
+# Real files stay reachable next to the dot rule (a dot inside a name is fine).
+docker exec "$web" sh -c 'echo ok > /srv/data/acc/a.b.txt'
+expect_status 200 /data/acc/a.b.txt
+
+# Body limit: 128k on /api/. 413 carries the headers; ~100 KiB reaches the api.
+docker exec "$web" sh -c 'head -c 132096 /dev/zero | tr "\0" a > /tmp/big; head -c 102400 /dev/zero | tr "\0" a > /tmp/mid'
+[ "$(status /api/v1/echo -X POST --data-binary @/tmp/big -H 'Content-Type: application/json')" = 413 ] || fail "129 KiB POST not 413"
+[ "$(status /api/v1/echo -X POST --data-binary @/tmp/mid -H 'Content-Type: application/json')" = 200 ] || fail "100 KiB POST not forwarded"
+check_sec "413" "$(rawheaders /api/v1/echo -X POST --data-binary @/tmp/big)" 31536000
+
+# Login throttle: 10 per minute per IP, burst 10. Fifteen rapid POSTs: the stub answers 200 until the burst is spent.
+codes=""
+for i in $(seq 15); do
+  # Both spellings share one budget: alone, neither would reach 429 in 15 alternating requests.
+  p=/api/v1/login; [ $((i % 2)) = 0 ] && p=/api/v1/login/
+  codes="$codes $(status "$p" -X POST -H 'Content-Type: application/json' -d '{}')"
+done
+grep -q 429 <<<"$codes" || fail "no 429 in 15 rapid logins:$codes"
+grep -q 200 <<<"$codes" || fail "login never reached the api:$codes"
+# Shut out now: capture a 429 with headers and body.
+lh="$(docker exec "$web" curl -sk -o /tmp/l429 -D - -X POST -H 'Content-Type: application/json' -d '{}' https://localhost/api/v1/login | tr -d '\r')"
+head -1 <<<"$lh" | grep -q ' 429' || fail "login not 429 after the burst: $lh"
+grep -qi '^content-type: application/json' <<<"$lh" || fail "429 not application/json: $lh"
+ra="$(rhdr retry-after "$lh")"
+grep -qE '^[0-9]+$' <<<"$ra" || fail "Retry-After not an integer: '$ra'"
+check_sec "429" "$lh" 31536000
+[ -z "$(rhdr cache-control "$lh")" ] || fail "429 carries Cache-Control"
+lbody="$(docker exec "$web" cat /tmp/l429)"
+# Body must be an ApiError (closed object; code from the spec's ErrorCode enum).
+codes_enum="$(awk '/^    ErrorCode:/{f=1} f&&/^        - /{print $2} f&&/^    [A-Za-z]/&&!/ErrorCode/{exit}' api/openapi.yaml | tr '\n' ' ')"
+grep -qw rate_limited <<<"$codes_enum" || fail "rate_limited not in ErrorCode enum ($codes_enum)"
+docker run --rm -i -e ENUM="$codes_enum" node:24.21.0-trixie-slim node -e '
+const b = JSON.parse(require("fs").readFileSync(0, "utf8")), same = (o, k) => JSON.stringify(Object.keys(o).sort()) === JSON.stringify(k)
+if (!same(b, ["error"]) || !same(b.error, ["code", "message"]) || typeof b.error.message !== "string" || !b.error.message ||
+    !process.env.ENUM.split(" ").includes(b.error.code) || b.error.code !== "rate_limited") process.exit(1)' <<<"$lbody" \
+  || fail "429 body is not an ApiError: $lbody"
+# The trailing-slash spelling is throttled too; lookalike paths go to the plain proxy.
+[ "$(status /api/v1/login/ -X POST -d '{}')" = 429 ] || fail "POST /api/v1/login/ not throttled"
+for p in /api/v1/loginx /api/v1/login/x; do
+  for _ in $(seq 15); do
+    [ "$(status "$p" -X POST -d '{}')" = 200 ] || fail "$p was throttled or failed"
+  done
+done
+# The throttle is for login only: other /api/ paths are unaffected.
+for _ in $(seq 25); do
+  [ "$(status /api/v1/health)" = 200 ] || fail "/api/v1/health throttled"
+done
+[ "$(status /api/v1/echo -X POST -d '{}')" = 200 ] || fail "non-login POST throttled"
+
 echo "web-image: api down"
 docker stop -t 2 "$stub" >/dev/null
-# resolver valid=10s, resolver_timeout and proxy_connect_timeout are 5s: a 502 must arrive within ~10 s.
-end=$((SECONDS + 12)); last=""
+# nginx keeps the old address up to 10 s (resolver valid=10s): requests in that window time out (504, connect timeout 5s)
+# before the name stops resolving and /api/ turns into 502. Bound: 10 s cache + one 5 s connect timeout.
+end=$((SECONDS + 20)); last=""
 until [ "$last" = 502 ]; do
-  last="$(status /api/v1/health --max-time 8 || true)"
-  [ "$last" = 502 ] || { [ "$SECONDS" -lt "$end" ] || fail "/api/ answers $last with the api stopped (want 502 within 10 s)"; sleep 1; }
+h="$(rawheaders /api/v1/health --max-time 8 || true)"  last="$(head -1 <<<"$h" | awk '{print $2}')"  # Failure responses carry the security headers too.  case "$last" in 502|504) check_sec "api down ($last)" "$h" 31536000 ;; esac
+  [ "$last" = 502 ] || { [ "$SECONDS" -lt "$end" ] || fail "/api/ answers $last with the api stopped (want 502 within ~15 s)"; sleep 1; }
 done
 expect_status 200 /
 expect_status 200 /t/x
+# An nginx-generated 400 (a Host with a space is rejected by nginx itself) carries the headers too.
+bh="$(rawheaders / -H 'Host: bad host')"
+head -1 <<<"$bh" | grep -q ' 400' || fail "invalid Host not answered with 400: $(head -1 <<<"$bh")"
+check_sec "400" "$bh" 31536000
 
 echo "web-image: HSTS_MAX_AGE passes through"
 hs=$web-hsts
@@ -181,6 +287,24 @@ new_web "$hs" -e HSTS_MAX_AGE=0
 wait_web "$hs"
 [ "$(docker exec "$hs" printenv HSTS_MAX_AGE)" = 0 ] || fail "HSTS_MAX_AGE=0 not passed"
 docker exec "$hs" nginx -t >/dev/null 2>&1 || fail "nginx -t with HSTS_MAX_AGE=0"
+
+# A bad HSTS_MAX_AGE must stop the container at start, with a message.
+for v in abc "" "-1" "1 2"; do
+  bad=$web-bad-$RANDOM
+  new_web "$bad" -e "HSTS_MAX_AGE=$v"
+  docker start "$bad" >/dev/null
+  end=$((SECONDS + 20))
+  while [ "$(docker inspect -f '{{.State.Running}}' "$bad")" = true ]; do
+    [ "$SECONDS" -lt "$end" ] || fail "HSTS_MAX_AGE='$v' did not stop the container"; sleep 1
+  done
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$bad")" != 0 ] || fail "HSTS_MAX_AGE='$v' exited 0"
+  grep -q "HSTS_MAX_AGE must be a whole number" <<<"$(docker logs "$bad" 2>&1)" || fail "HSTS_MAX_AGE='$v': no message in the log"
+done
+target=$hs
+h0="$(rawheaders /)"
+[ "$(rhdr strict-transport-security "$h0")" = "max-age=0" ] || fail "HSTS_MAX_AGE=0 gives: $(rhdr strict-transport-security "$h0")"
+check_sec "hsts0" "$h0" 0
+target=$web
 
 echo "web-image: mounted certificate"
 # mkgen NAME [FILE_TO_DELETE]: a stopped container whose /certs holds a fresh certificate and key.
