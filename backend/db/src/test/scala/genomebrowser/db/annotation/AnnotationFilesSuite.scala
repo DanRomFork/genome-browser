@@ -2,11 +2,13 @@ package genomebrowser.db.annotation
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
+import com.sun.management.UnixOperatingSystemMXBean
 import genomebrowser.domain.catalog.{Accession, AnnotationSetId, DataLayout}
 import genomebrowser.testkit.AnnotationFixtures
 import munit.CatsEffectSuite
 
 import java.io.ByteArrayOutputStream
+import java.lang.management.ManagementFactory
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.util.zip.GZIPOutputStream
@@ -169,19 +171,36 @@ class AnnotationFilesSuite extends CatsEffectSuite {
     }
   }
 
-  // Meaningful on Windows, which refuses to delete a file with an open handle. On Linux and macOS deleting an open
-  // file succeeds, so there the test only checks that 200 failed reads give Unreadable without exhausting handles.
+  // Two leak checks. On Windows, deleting a file with an open handle fails, so the final delete catches a leak. On
+  // Unix-like systems that delete succeeds regardless, so there we compare the JVM's open file descriptor count before
+  // and after the reads. A leak costs at least one descriptor per read (200 in total); the tolerance only absorbs
+  // descriptors that other threads (the Testcontainers client, the JIT, GC logs) may open or close meanwhile, and is
+  // far below 200.
+  private val fdTolerance = 20L
+
+  private def openFds: Option[Long] =
+    ManagementFactory.getOperatingSystemMXBean match {
+      case unix: UnixOperatingSystemMXBean => Some(unix.getOpenFileDescriptorCount)
+      case _                               => None // Windows: rely on the delete
+    }
+
   private def noLeak(name: String, content: Array[Byte]): Unit =
     test(s"no file handle is leaked by repeated Unreadable reads of $name") {
       layout.use { dir =>
         for {
           _ <- IO.blocking(Files.write(gffPath(dir), content))
+          _ <- IO.blocking(System.gc()) // let unrelated garbage (and its descriptors) go before measuring
+          before <- IO.blocking(openFds)
           results <- (1 to 200).toList.traverse(_ => read(dir))
+          after <- IO.blocking(openFds)
           _ <- IO.blocking(Files.delete(gffPath(dir))) // fails on Windows while a handle is open
         } yield {
           assertEquals(results.size, 200)
           results.foreach(r => assert(r.left.exists(_.isInstanceOf[AnnotationReadError.Unreadable]), r))
           assert(!Files.exists(gffPath(dir)))
+          (before, after).tupled.foreach { case (b, a) =>
+            assert(a - b <= fdTolerance, s"open file descriptors grew from $b to $a over 200 failed reads")
+          }
         }
       }
     }
