@@ -16,7 +16,10 @@ Check it is up:
 
 ```sh
 curl -s localhost:8080/api/v1/health   # or your API_PORT, if set in deploy/.env
+curl -k https://localhost/api/v1/health   # the same through nginx (or your WEB_PORT)
 ```
+
+Open https://localhost for the web app. The web container makes a self-signed certificate at start, so the browser warns; for a trusted one, put mkcert's files in `deploy/certs/` as `tls.crt` and `tls.key` (see `deploy/.env.example`).
 
 The API mounts `./data` read-only and logs one annotation index line per imported set at startup. It starts without any imports.
 

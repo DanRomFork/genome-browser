@@ -33,7 +33,7 @@ services:
     environment:
       <<: *db-env
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:${API_PORT:-8080}}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://localhost}
     volumes:
       # Annotation files, read to check feature contexts.
       - ../data:/data:ro
@@ -65,6 +65,30 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web/Dockerfile
+    environment:
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-0}
+    volumes:
+      - ../data:/srv/data:ro
+      # Optional tls.crt and tls.key (e.g. from mkcert); without them the container self-signs.
+      - ./certs:/etc/nginx/certs:ro
+    ports:
+      - "127.0.0.1:${WEB_PORT:-443}:443"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsSk", "-o", "/dev/null", "https://localhost/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 1s
+      retries: 3
+    restart: unless-stopped
 
 volumes:
   pgdata:

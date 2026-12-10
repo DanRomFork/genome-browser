@@ -4,6 +4,16 @@
 !backend/
 !deploy/cli/jbrowse/
 !deploy/import.sh
+!deploy/web/
+!frontend/
+frontend/.env*
+frontend/node_modules/
+frontend/dist/
+frontend/dist-probe/
+frontend/src/api/schema.d.ts
+frontend/playwright-report/
+frontend/test-results/
+frontend/e2e/.state/
 backend/**/target/
 backend/.bsp/
 backend/.metals/

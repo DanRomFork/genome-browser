@@ -10,7 +10,7 @@
   - `cli/`: decline admin commands.
   - `testkit/`: test-only helpers (Testcontainers Postgres, Flyway, rollback transactor, `DatabaseSuite`). `db`, `api`, `cli` depend on it as `test->compile`; never a main dependency.
 - `frontend/`: Vite, React, TypeScript. Placeholder app until F0; the day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
-- `deploy/`: placeholder only for now; Compose, nginx, Dockerfiles and `import.sh` come with the plan's B1 and B2 milestones.
+- `deploy/`: `compose.yaml` (postgres, api, cli profile, web); Dockerfiles for `api/`, `cli/` and `web/`; `web/templates/` (nginx config, filled from env at start) and `web/40-tls-cert.sh` (mounted or self-signed certificate); `import.sh` (in the cli image); `test/smoke/*.sh` (run by `check-all.sh images`).
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 
 Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dependencies except pure libraries recorded in D36 (currently commonmark-java); it must not pull in effect or DB libraries.

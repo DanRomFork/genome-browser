@@ -13,6 +13,8 @@ frontend/src/api/schema.d.ts
 .DS_Store
 Thumbs.db
 /data/
+deploy/certs/*
+!deploy/certs/.gitkeep
 .env
 
 # Temp env file created by deploy/test/smoke/compose.sh
