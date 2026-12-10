@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.28 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.29 · 2026-12-10 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.29:**
+- F0.1: frontend tooling: ESLint flat config (typescript-eslint strict type-checked, react-hooks, react-refresh, Prettier last), Prettier, unit tests under `frontend/test/` (Vitest, jsdom per file), and `scripts/check-all.sh frontend` runs lint and format checks as well as typecheck, test and build.
 
 **Changes in v0.28:**
 - B6.2b: `genome-browser seed-demo` as built (§6.6): every registered assembly by default, the whole plan checked before any write, re-runs safe, and the seed design recorded as D38. The command and its `Main` wiring are in; `SiteUrl.threadLink` builds the printed permalinks.

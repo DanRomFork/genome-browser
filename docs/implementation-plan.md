@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P and B0–B6 done. Next: F0.1.
+**Status:** P and B0–B6 done; F0.1 done. Next: F0.2.
 
 ## How the work runs
 
@@ -25,7 +25,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 | Backend tests | munit, munit-scalacheck, munit-cats-effect, doobie-munit; `backend/testkit` with Testcontainers PostgreSQL and Flyway; swagger-request-validator-core checks every HTTP exchange against the spec (D29) |
 | Frontend | TypeScript (strict), React 19, Vite, npm with exact pins; `@jbrowse/react-linear-genome-view2` pinned to 4.3.0; react-router; openapi-fetch; react-markdown and remark-gfm (F4); ESLint (flat config), Prettier |
 | Frontend tests | Vitest (node, and jsdom where needed), Testing Library, user-event; no MSW (a fake API is injected through context) |
-| e2e | Playwright (`e2e/`) against the full Compose stack over HTTPS |
+| e2e | Playwright (`frontend/e2e/`) against the full Compose stack over HTTPS |
 | Import tools | Shell script with curl, bgzip/tabix (htslib), samtools, `@jbrowse/cli`; bats for the script (D26) |
 | Runtime | Docker Compose: nginx (mkcert HTTPS locally), api, postgres; `cli` as a one-off container |
 | CI | GitHub Actions. The same jobs as the local `check-all` script (B0.4) |
@@ -44,7 +44,7 @@ backend/                  sbt build
   testkit/                Testcontainers Postgres resource, migrate-once helper, rollback helper, contract validator
 frontend/                 Vite app: embedded JBrowse view, comments plugin, auth pages
   test/                   Vitest tests, mirroring src/
-e2e/                      Playwright specs and the JBrowse page object
+frontend/e2e/             Playwright specs and the JBrowse page object
 test/fixtures/            shared fixtures: tiny assembly (NCBI shape) and a second tiny set
 deploy/                   compose.yaml, nginx config, Dockerfiles, import.sh
   test/                   bats tests for import.sh
@@ -210,7 +210,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **F3.2** Marker track plugin: adapter, density bins, marker labels from `feature_label`.
 - **F3.3** Own side panel, read-only (D30).
 - **F3.4** Rubber-band create ("comment on this range").
-- **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). First confirm that `feature.get('id')` returns the GFF3 `ID` in the pinned JBrowse version (the spike found `id()` is adapter-generated). If the click can't tell which transcript it hit, send part `gene`.
+- **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). A trial of the F0.5 probe confirmed on JBrowse 4.3.0: `feature.get('id')` is the GFF3 `ID` (`id()` is adapter-generated); a right-click on a transcript row gives that mRNA, on the gene label the gene; JBrowse never gives the exon, so exon or intron comes from the click position (`view.pxToBp`) matched against the transcript's children.
 - **F3.6** Reply and delete own comment.
 - **F3.7** Permalink route `/t/{id}`.
 - **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400").
@@ -231,8 +231,8 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### F5 Demo readiness
 
 - **F5.1** Assembly switcher, CI-tested with the second tiny fixture.
-- **F5.2** Bytes-per-navigation measurement (`e2e/test/measure/`, local only), written into the system design §2.
-- **F5.3** Nightly cross-browser workflow (Firefox and WebKit) and dependency audit.
+- **F5.2** Bytes-per-navigation measurement (`frontend/e2e/test/measure/`, local only), written into the system design §2.
+- **F5.3** The nightly cross-browser and dependency-audit workflow (added in F0.6) is green.
 - **F5.4** Root README: the three-command demo (start, import, seed).
 - **F5.5** Clean-checkout dry run *(manual)*.
 

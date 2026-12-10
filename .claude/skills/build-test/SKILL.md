@@ -5,7 +5,7 @@ description: How to build, run, and test this project - sbt backend (backend/) a
 
 # Build & test
 
-Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (the fixture test compares gzip bytes, which depend on Node's zlib).
+Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0 || >=26.0.0`); CI uses the exact Node version in `.nvmrc` (the fixture test compares gzip bytes, which depend on Node's zlib).
 
 ## Full check (run before every commit)
 
@@ -46,9 +46,13 @@ Requires JDK 21 and Node >= 22.12; CI uses the exact Node version in `.nvmrc` (t
 
 - Install: `npm ci`
 - Dev server: `npm run dev` (proxies `/api` to localhost:8080)
-- Build: `npm run build`; tests: `npm test` (vitest); types: `npm run typecheck`
+- Build: `npm run build`; types: `npm run typecheck`
+- Unit tests: `npm test` (vitest run). Tests live in `frontend/test/` (`*.test.ts(x)`), not beside the source. A file opts into jsdom with a `// @vitest-environment jsdom` first line; shared setup is `test/setup.ts`. Testing Library is available.
+- Lint: `npm run lint` (ESLint flat config in `eslint.config.js`: typescript-eslint strict type-checked, react-hooks, react-refresh; Prettier config last).
+- Format: `npm run format` writes, `npm run format:check` checks (Prettier, `.prettierrc.json`).
 - Contract lint: `npm run lint:api` (redocly, ruleset in `api/redocly.yaml`; must pass; rejects unused components)
-- `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and also runs automatically before dev, build, test, and typecheck.
+- `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and excluded from ESLint and Prettier. It also runs automatically before dev, build, test, typecheck and lint.
+- `scripts/check-all.sh frontend` runs, in order: `lint:api`, `lint`, `format:check`, `typecheck`, `test`, `build`.
 
 ## Test fixtures (run from the repo root)
 

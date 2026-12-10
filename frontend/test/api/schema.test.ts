@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { components } from './schema'
+import type { components } from '../../src/api/schema'
 
 describe('API schema', () => {
   it('Health has status "ok"', () => {

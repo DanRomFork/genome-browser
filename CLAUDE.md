@@ -30,6 +30,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 - Scala package root is `genomebrowser`; modules use `genomebrowser.<module>`.
 - Coordinates are 0-based, half-open in the API, storage and domain code. 1-based inclusive numbering is for UI display only, converted in one helper.
 - Warnings are fatal (sbt-tpolecat). Generated code under `src_managed` is exempt via `-Wconf` in `build.sbt`; don't add other exemptions.
+- Frontend unit tests live in `frontend/test/`, not beside the source. Generated `src/api/schema.d.ts` is excluded from ESLint and Prettier.
 - Scala 2.13 rather than 3, because guardrail only generates 2.13 code and mixing 2.13 and Scala 3 builds of http4s and circe clashes (D24).
 
 ## Commands
