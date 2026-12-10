@@ -23,6 +23,8 @@ export interface Csp {
 
 interface Fixtures {
   csp: Csp
+  /** Opt-in: console errors, page errors and failed same-origin requests since the test started. Assert it is empty. */
+  pageProblems: string[]
   users: Record<'alice' | 'bob', E2eUser>
   signedIn: (user: E2eUser) => Promise<void>
 }
@@ -61,6 +63,23 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
+
+  pageProblems: async ({ page, baseURL }, use) => {
+    const origin = new URL(baseURL ?? 'https://localhost:8443').origin
+    const problems: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.push(`console: ${message.text()}`)
+    })
+    page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url())
+      // Same-origin requests the page asked for; a favicon probe is browser-initiated.
+      if (url.origin === origin && url.pathname !== '/favicon.ico') {
+        problems.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? 'unknown'})`)
+      }
+    })
+    await use(problems)
+  },
 
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructuring pattern for the fixture arguments
   users: async ({}, use) => {

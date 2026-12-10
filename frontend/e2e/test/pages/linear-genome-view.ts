@@ -35,16 +35,31 @@ const SCAN_STEP_PX = 4
  */
 export class LinearGenomeView {
   readonly page: Page
-  /** Index of the track (top to bottom) that the overlay methods work on. */
-  private readonly trackIndex: number
+  /** The track (an index from the top, or a track id) that the overlay methods work on. */
+  private readonly which: number | { trackId: string }
 
-  constructor(page: Page, trackIndex = 0) {
+  /**
+   * `track` is the index from the top (the probe page) or `{ trackId }` (the app, where index 0 is the sequence
+   * track, which has no feature overlay). The id form matches `trackRenderingContainer-genome-view-<trackId>`.
+   */
+  constructor(page: Page, track: number | { trackId: string } = 0) {
     this.page = page
-    this.trackIndex = trackIndex
+    this.which = track
+  }
+
+  private get trackLabel(): string {
+    return typeof this.which === 'number' ? `index ${String(this.which)}` : this.which.trackId
   }
 
   get track(): Locator {
-    return this.page.getByTestId(/^trackRenderingContainer-/).nth(this.trackIndex)
+    return typeof this.which === 'number'
+      ? this.page.getByTestId(/^trackRenderingContainer-/).nth(this.which)
+      : this.page.getByTestId(`trackRenderingContainer-genome-view-${this.which.trackId}`)
+  }
+
+  /** The rendering container of a track by id, to check it is present. */
+  trackById(trackId: string): Locator {
+    return this.page.getByTestId(`trackRenderingContainer-genome-view-${trackId}`)
   }
 
   /** All overlay blocks of the track, left to right. */
@@ -130,7 +145,7 @@ export class LinearGenomeView {
       const box = await overlay.boundingBox()
       if (box && x >= box.x && x < box.x + box.width) return { overlay, box }
     }
-    throw new Error(`no overlay block of track ${String(this.trackIndex)} contains x=${String(x)} (bp ${String(bp)})`)
+    throw new Error(`no overlay block of track ${this.trackLabel} contains x=${String(x)} (bp ${String(bp)})`)
   }
 
   /** Drag on the rubber band from one base position to another; the rubber-band menu opens. */

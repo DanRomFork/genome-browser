@@ -34,6 +34,7 @@ frontend() {
   npm run typecheck
   npm test
   npm run build
+  npm run check:bundle
 }
 
 fixtures() {

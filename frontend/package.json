@@ -21,6 +21,7 @@
     "format:check": "prettier --check .",
     "pretest": "npm run gen:api",
     "test": "vitest run",
+    "check:bundle": "node scripts/check-bundle.ts",
     "probe:build": "vite build --config vite.probe.config.ts",
     "e2e:up": "node e2e/support/stack-cli.ts up",
     "e2e:down": "node e2e/support/stack-cli.ts down",

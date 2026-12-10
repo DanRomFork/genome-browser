@@ -48,14 +48,14 @@ Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0
 ## Frontend (run from `frontend/`)
 
 - Install: `npm ci`
-- Dev server: `npm run dev` (proxies `/api` to localhost:8080)
-- Build: `npm run build`; types: `npm run typecheck`
+- Dev loop: frontend changes are checked through https://localhost only. Rebuild with `docker compose -f deploy/compose.yaml up -d --build web` (~10 s warm), then reload. `npm run dev` serves the frontend alone: it has no API and no proxy.
+- Build: `npm run build`; types: `npm run typecheck`; bundle size: `npm run check:bundle` (`scripts/check-bundle.ts`; fails if the shell (entry script, modulepreloads, stylesheets, gzipped) exceeds 120 KiB; run after build)
 - Unit tests: `npm test` (vitest run). Tests live in `frontend/test/` (`*.test.ts(x)`), not beside the source. A file opts into jsdom with a `// @vitest-environment jsdom` first line; shared setup is `test/setup.ts`. Testing Library is available.
 - Lint: `npm run lint` (ESLint flat config in `eslint.config.js`: typescript-eslint strict type-checked, react-hooks, react-refresh; Prettier config last).
 - Format: `npm run format` writes, `npm run format:check` checks (Prettier, `.prettierrc.json`).
 - Contract lint: `npm run lint:api` (redocly, ruleset in `api/redocly.yaml`; must pass; rejects unused components)
 - `npm run gen:api` regenerates `src/api/schema.d.ts` from `../api/openapi.yaml`; it is gitignored and excluded from ESLint and Prettier. It also runs automatically before dev, build, test, typecheck and lint.
-- `scripts/check-all.sh frontend` runs, in order: `lint:api`, `lint`, `format:check`, `typecheck`, `test`, `build`.
+- `scripts/check-all.sh frontend` runs, in order: `lint:api`, `lint`, `format:check`, `typecheck`, `test`, `build`, `check:bundle`.
 
 ## Browser tests (Playwright, run from `frontend/`)
 
@@ -64,10 +64,10 @@ Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0
 - Run: `npm run e2e` (all projects: chromium, firefox, webkit; `npx playwright test --project=chromium` for one). The first run builds the api and cli images, several minutes cold.
 - Each run boots a throwaway Compose project `gb-e2e` (`deploy/compose.yaml` + `deploy/compose.e2e.yaml`, env from `deploy/e2e.env`, never `deploy/.env`) on `https://localhost:8443`: Postgres on tmpfs, the `test/fixtures/tiny` import, and seeded users alice and bob (written to `frontend/e2e/.state/users.json`). It is removed afterwards and never touches the dev stack. Use `E2E_WEB_PORT` or `E2E_BASE_URL` to change the address.
 - `E2E_REUSE=1 npm run e2e` keeps a healthy stack and reuses it; `npm run e2e:up` and `npm run e2e:down` manage it by hand. After a frontend change, refresh the bundle with `docker compose -p gb-e2e --env-file deploy/e2e.env -f deploy/compose.yaml -f deploy/compose.e2e.yaml up -d --build web`. One `gb-e2e` stack per machine at a time.
-- Fixtures: `csp` runs automatically and fails a test on any CSP violation (`csp.take()` returns and clears them, for tests that expect one). `users` gives the seeded accounts. `signedIn(user)` sets the session cookie; use it instead of the login form.
+- Fixtures: `csp` runs automatically and fails a test on any CSP violation (`csp.take()` returns and clears them, for tests that expect one). `pageProblems` is opt-in: it fails a test on console errors, page errors or failed same-origin requests. `users` gives the seeded accounts. `signedIn(user)` sets the session cookie; use it instead of the login form.
 - JBrowse probe: `frontend/probe/` is a second Vite page (`/__probe/`, built to `frontend/dist-probe/`) that reports what JBrowse hands a plugin on a drag or right-click. It exists only in the e2e stack, never in `dist/` or the production image. Each run rebuilds it; by hand, `npm run probe:build`.
 - `e2e/test/probe.spec.ts` is the JBrowse upgrade canary: a JBrowse bump (the pin in `package.json`) must keep it green in all three browsers.
-- `e2e/test/pages/linear-genome-view.ts` is the page object for JBrowse interactions (region, drags, hover rows, right-clicks, menu items). Put JBrowse DOM access there, not in specs. Its hover colour and test ids are JBrowse internals.
+- `e2e/test/pages/linear-genome-view.ts` is the page object for JBrowse interactions (region, drags, hover rows, right-clicks, menu items). Put JBrowse DOM access there, not in specs. Its hover colour and test ids are JBrowse internals. Its track-scoped methods take `{ trackId }` (test id `trackRenderingContainer-genome-view-<trackId>`); in the app, index 0 is the sequence track.
 - Login limit: nginx allows 10 logins per minute per IP (burst 10), and every test shares that bucket. Only login-flow specs should call `/login`; all others use `signedIn`.
 
 ## Test fixtures (run from the repo root)

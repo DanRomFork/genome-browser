@@ -3,27 +3,12 @@ import { expect, test } from '../support/fixtures.ts'
 const CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' data:; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-test('the home page renders without CSP violations or console errors', async ({ page, baseURL }) => {
-  const origin = new URL(baseURL ?? 'https://localhost:8443').origin
-  const problems: string[] = []
-  // Attached for the whole test; asserted at the end.
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(`console: ${message.text()}`)
-  })
-  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
-  page.on('requestfailed', (request) => {
-    const url = new URL(request.url())
-    // Same-origin requests the page asked for; a favicon probe is browser-initiated.
-    if (url.origin === origin && url.pathname !== '/favicon.ico') {
-      problems.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? 'unknown'})`)
-    }
-  })
-
+test('the home page renders without CSP violations or console errors', async ({ page, pageProblems }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Genome Browser' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Genome Browser' })).toBeVisible()
   await page.waitForLoadState('load')
 
-  expect(problems).toEqual([])
+  expect(pageProblems).toEqual([])
 })
 
 test('the home page response carries the security headers', async ({ page }) => {

@@ -1,11 +1,71 @@
+import { lazy, Suspense, useCallback, useEffect } from 'react'
+import { Link } from 'react-router'
+import { useApi } from '../api/ApiContext'
 import type { Assembly } from '../api/catalog'
-import { formatLocation, type Region } from './location'
+import { ApiFailure } from '../api/errors'
+import { ErrorBoundary } from '../ErrorBoundary'
+import type { Region } from './location'
+import { useAsync } from './useAsync'
 
-/** Placeholder until F1.1c renders the JBrowse view here. */
+const loadGenomeView = () => import('./GenomeView')
+const GenomeView = lazy(loadGenomeView)
+
+const loading = <p role="status">Loading the genome view…</p>
+
 export function AssemblyView({ assembly, initialLocation }: { assembly: Assembly; initialLocation: Region }) {
+  const { catalog } = useApi()
+  const accession = assembly.accession
+  const load = useCallback((signal: AbortSignal) => catalog.getJBrowseConfig(accession, signal), [catalog, accession])
+  const config = useAsync(load)
+
+  // Start the chunk download in parallel with the config request, not after it.
+  useEffect(() => {
+    loadGenomeView().catch(() => undefined) // the failure surfaces through the lazy component's boundary
+  }, [])
+
+  if (config.status === 'loading') return loading
+  if (config.status === 'error') {
+    if (config.error instanceof ApiFailure && config.error.code === 'not_found') {
+      return (
+        <>
+          <p>Assembly {accession} is not available.</p>
+          <p>
+            <Link to="/">Open the default assembly</Link>
+          </p>
+        </>
+      )
+    }
+    const message = config.error instanceof Error ? config.error.message : String(config.error)
+    return (
+      <div role="alert">
+        <p>Could not load the genome view configuration.</p>
+        <p>{message}</p>
+        <button type="button" onClick={config.retry}>
+          Retry
+        </button>
+      </div>
+    )
+  }
+
   return (
-    <p>
-      {assembly.accession} at {formatLocation(initialLocation)}
-    </p>
+    <ErrorBoundary
+      fallback={
+        <div role="alert">
+          <p>The genome view failed to load. Reload the page.</p>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.reload()
+            }}
+          >
+            Reload
+          </button>
+        </div>
+      }
+    >
+      <Suspense fallback={loading}>
+        <GenomeView config={config.value} initialLocation={initialLocation} />
+      </Suspense>
+    </ErrorBoundary>
   )
 }

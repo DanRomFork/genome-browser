@@ -1,12 +1,29 @@
 // @vitest-environment jsdom
+import { useEffect } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Assembly } from '../../src/api/catalog'
 import { ApiFailure } from '../../src/api/errors'
 import GenomePage from '../../src/genome/GenomePage'
+import { formatLocation, type Region } from '../../src/genome/location'
+
+// GenomePage is under test, not the view: a stand-in that shows what it was given and counts mounts.
+const mounts: string[] = []
+vi.mock('../../src/genome/AssemblyView', () => ({
+  AssemblyView: ({ assembly, initialLocation }: { assembly: Assembly; initialLocation: Region }) => {
+    useEffect(() => {
+      mounts.push(assembly.accession)
+    }, [assembly.accession])
+    return (
+      <p>
+        {assembly.accession} at {formatLocation(initialLocation)}
+      </p>
+    )
+  },
+}))
 
 function assembly(accession: string, organism: string, name: string): Assembly {
   return {
@@ -172,6 +189,30 @@ describe('GenomePage', () => {
     } finally {
       original.remove()
     }
+  })
+
+  it('remounts the view when the assembly changes', async () => {
+    const user = userEvent.setup()
+    mounts.length = 0
+    const api: Api = {
+      catalog: {
+        listAssemblies: () => Promise.resolve([first, second]),
+        getJBrowseConfig: () => Promise.reject(new Error('unused')),
+      },
+    }
+    render(
+      <ApiProvider api={api}>
+        <MemoryRouter initialEntries={['/']}>
+          <Link to="/?assembly=GCF_000000002.1">switch</Link>
+          <GenomePage />
+        </MemoryRouter>
+      </ApiProvider>,
+    )
+    await screen.findByText(/GCF_000000001\.1 at /)
+    await user.click(screen.getByRole('link', { name: 'switch' }))
+    await screen.findByText(/GCF_000000002\.1 at /)
+    expect(mounts).toEqual(['GCF_000000001.1', 'GCF_000000002.1'])
+    expect(screen.queryByText(/GCF_000000001\.1 at /)).toBeNull()
   })
 
   it('aborts the catalog request on unmount', () => {
