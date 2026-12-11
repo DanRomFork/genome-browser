@@ -9,7 +9,7 @@
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
   - `testkit/`: test-only helpers (Testcontainers Postgres, Flyway, rollback transactor, `DatabaseSuite`). `db`, `api`, `cli` depend on it as `test->compile`; never a main dependency.
-- `frontend/`: Vite, React, TypeScript. Placeholder app until F0; the day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
+- `frontend/`: Vite, React, TypeScript. App shell, routes and the genome view (F1). The day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
 - `deploy/`: `compose.yaml` (postgres, api, cli profile, web); Dockerfiles for `api/`, `cli/` and `web/`; `web/templates/` (nginx config, filled from env at start) and `web/40-tls-cert.sh` (mounted or self-signed certificate); `import.sh` (in the cli image); `test/smoke/*.sh` (run by `check-all.sh images`).
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 
@@ -31,6 +31,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 - Coordinates are 0-based, half-open in the API, storage and domain code. 1-based inclusive numbering is for UI display only, converted in one helper.
 - Warnings are fatal (sbt-tpolecat). Generated code under `src_managed` is exempt via `-Wconf` in `build.sbt`; don't add other exemptions.
 - Frontend unit tests live in `frontend/test/`, not beside the source. Generated `src/api/schema.d.ts` is excluded from ESLint and Prettier.
+- In the app (`frontend/src/`), only `genome/jbrowse.ts` imports JBrowse (the test-only `probe/` has its own); the rest uses its typed helpers, and JBrowse internals (ids, casts) stay in that module and the e2e page object. Routing is `react-router` declarative mode only (no data routers).
 - Browser tests live in `frontend/e2e/test/`, import `test` and `expect` from `../support/fixtures.ts`, fail on any CSP violation, and sign in with the `signedIn` fixture rather than the login form (nginx's login limit is shared by all tests).
 - Scala 2.13 rather than 3, because guardrail only generates 2.13 code and mixing 2.13 and Scala 3 builds of http4s and circe clashes (D24).
 

@@ -1,8 +1,12 @@
 # Genome Browser: System Design
 
-Draft v0.35 · 2026-12-11 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.36 · 2026-12-11 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.36:**
+- F1: the genome view is the app's home page, with a genome switcher and gene search through JBrowse's location box; the URL carries the assembly and the place (routes in §4.4, search and URL sync in §11).
+- F1.2c: NCBI alignment records (`cDNA_match` and the other SO match types) are hidden from the gene track by a filter in the API's JBrowse config, skipped by the gene index, and dropped by `import.sh`; one list (`AlignmentTypes`), with a test keeping `import.sh` in step.
 
 **Changes in v0.35:**
 - F1.1c: the genome view renders the real JBrowse 4.3.0 view, lazy-loaded from its own chunk, with main-thread RPC and a default session (reference sequence track, then the API's `default_track_ids`); §11 updated.
@@ -342,6 +346,10 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
   - Known divergence: GFM footnotes are not modelled, so `[^1]` shows as `^1`. Invalid numeric entities become U+FFFD.
 - Rate limits [H]: 20 new comments per rolling hour per user, counted from `comment` by author and `created_at` (threads and replies together; deleted and hidden comments still count). The check runs under the author's row lock, after the replay check, so replays, 409 and 410 never use or wait on the allowance; blocked writes get 429 `rate_limited` with `Retry-After` (B4.6). Comment edits are not counted and have no limit of their own in the prototype; revisit when hosted. 5 failed logins per 15 minutes per submitted email, whether or not an account exists (database) and per IP (nginx `limit_req`). Built in the prototype, harmless locally. Account writes share one lock order: the per-email advisory lock, then the `app_user` row, then `password_reset` rows. Login, change and reset re-check under those locks that the stored hash is still the one they verified, so a login can't outlive a password change and a change can't overwrite a reset. Cleanup of expired sessions and login failures skips rows locked elsewhere. Login throttle as built (B3.2c): each attempt with a well-formed email is recorded before the password check, under a per-email advisory lock, so parallel requests can't exceed the limit; the 6th attempt in the window gets 429 `rate_limited` with an integer `Retry-After` (seconds until the oldest counted failure leaves the window), runs no hash and records nothing, even with the right password; a successful login clears that email's failures. Inputs that can't be a stored email (domain rules: 3–254 printable ASCII, one `@`) skip the throttle and get the normal 401. Trade-offs: six simultaneous correct logins for one email trip the limit, and anyone can lock an email out for 15 minutes; the per-IP nginx limit [H] is the mitigation. Expired rows are pruned on each attempt, skipping rows locked by other transactions.
 - Permalink: the web app route `/t/{thread_id}` loads the thread, moves the view to its range with some padding, and opens the thread panel.
+- **Web app routes** (F1, as built; `react-router`, declarative mode):
+  - `/`: the genome view. `?assembly=<accession>` picks the assembly; no value (or an empty one) means the first in catalog order (organism, then accession); an unknown accession shows a message and a link back to `/`.
+  - `?loc=<ref>:<start>..<end>`: 1-based inclusive, as JBrowse's location box shows it. Commas and `-` as separator are accepted; reference aliases resolve to the canonical name; the end is clamped to the sequence. A location off the assembly opens the default view with a notice.
+  - Any other path shows the not-found page. `/t/{id}` shows it until F3.7.
 
 ---
 
@@ -595,6 +603,7 @@ The design is for mosquito genomes. If the demo shows the lab's interest is huma
 - **Right-click on a feature.** Adds "Comment on this feature" to the feature track's context menu. The client sends the GFF3 ID of the gene or transcript, the part clicked (`gene`, `transcript`, `exon` or `intron`) and that part's span, and shows the label the server returns (e.g. "exon 3 of transcript XM_… (gene LOC…)"). The client builds no labels. JBrowse reports only the transcript or gene, so the exon or intron comes from the click position matched against the transcript's children (F0.5 probe; `docs/spike-results.md`).
   - **Exon numbers are computed by the server, from the transcript's 5′ end** (D37). On a minus-strand transcript, exon 1 is the rightmost exon. Numbering left to right on the screen gets every minus-strand label wrong, so the plugin must not number exons itself.
 - **Thread panel.** Spike result: in `@jbrowse/react-linear-genome-view2` 4.3.0 a JBrowse widget opens as a modal (`ModalWidget` from `@jbrowse/embedded-core`), not a side drawer. The fallback works: an ordinary React panel in our app next to the view, fed by a store the menu handlers write to. Decided in D30: our own side panel, not the modal; see `docs/spike-results.md` section 4.
+- **Search and URL sync (F1).** Gene search is JBrowse's own location box, fed by the config's text-search adapters: Enter resolves gene and transcript names and reference names and aliases; GFF IDs are found through the suggestion list only. The URL's `loc` follows the view 300 ms after it settles (history replace, other parameters kept); the view reads `loc` only when it mounts (a new assembly remounts it).
 - **Coordinates in the UI.** Every displayed position is `start + 1 … end` (1-based, inclusive). Conversion happens in one helper used everywhere.
 
 ---

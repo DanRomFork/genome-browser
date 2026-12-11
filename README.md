@@ -21,6 +21,8 @@ curl -k https://localhost/api/v1/health   # the same through nginx (or your WEB_
 
 Open https://localhost for the web app. The web container makes a self-signed certificate at start, so the browser warns; for a trusted one, put mkcert's files in `deploy/certs/` as `tls.crt` and `tls.key` (see `deploy/.env.example`).
 
+The genome view opens the first imported assembly in catalog order (organism, then accession), or the one named by `?assembly=<accession>`. After importing Culex (below), open https://localhost/?assembly=GCF_015732765.1, or pick it in the Genome dropdown. Search a gene or locus in the location box, e.g. `LOC6030777`.
+
 The API mounts `./data` read-only and logs one annotation index line per imported set at startup. It starts without any imports.
 
 Run an admin CLI command:
