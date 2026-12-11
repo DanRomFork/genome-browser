@@ -34,7 +34,7 @@ function preflight(): void {
   }
 }
 
-function compose(args: string[], options: { captureStdout?: boolean; timeoutMs?: number } = {}): string {
+export function compose(args: string[], options: { captureStdout?: boolean; timeoutMs?: number } = {}): string {
   const out = execFileSync('docker', [...composeArgs, ...args], {
     cwd: repoRoot,
     stdio: ['ignore', options.captureStdout ? 'pipe' : 'inherit', 'inherit'],

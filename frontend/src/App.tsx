@@ -3,6 +3,8 @@ import './app.css'
 import AccountMenu from './account/AccountMenu'
 import GenomePage from './genome/GenomePage'
 import SignInPage from './account/SignInPage'
+import SignUpPage from './account/SignUpPage'
+import TermsPage from './account/TermsPage'
 import NotFoundPage from './NotFoundPage'
 
 export default function App() {
@@ -18,6 +20,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<GenomePage />} />
           <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
