@@ -1,0 +1,47 @@
+import { useRef } from 'react'
+import { Link, useLocation } from 'react-router'
+import { useApi } from '../api/ApiContext'
+import { signInPath } from './paths'
+import { useSession } from './SessionContext'
+
+export default function AccountMenu() {
+  const { accounts } = useApi()
+  const session = useSession()
+  const { state } = session
+  const { pathname, search } = useLocation()
+  const signingOut = useRef(false)
+
+  if (state.status === 'loading') return null
+
+  if (state.status !== 'signedIn') {
+    return (
+      <nav className="account-menu" aria-label="Account">
+        <Link to={signInPath(pathname + search)}>Sign in</Link>
+      </nav>
+    )
+  }
+
+  function signOut() {
+    if (signingOut.current) return
+    signingOut.current = true
+    accounts.logOut().then(
+      () => {
+        signingOut.current = false
+        session.signedOut()
+      },
+      () => {
+        signingOut.current = false
+        session.refresh()
+      },
+    )
+  }
+
+  return (
+    <nav className="account-menu" aria-label="Account">
+      <span>{state.me.display_name}</span>
+      <button type="button" onClick={signOut}>
+        Sign out
+      </button>
+    </nav>
+  )
+}

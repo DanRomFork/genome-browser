@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { ApiProvider, httpApi } from './api/ApiContext.tsx'
+import { SessionProvider } from './account/SessionContext.tsx'
 import App from './App.tsx'
 
 const container = document.getElementById('root')
@@ -12,9 +13,11 @@ const api = httpApi()
 createRoot(container).render(
   <StrictMode>
     <ApiProvider api={api}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <SessionProvider>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </SessionProvider>
     </ApiProvider>
   </StrictMode>,
 )

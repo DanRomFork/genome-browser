@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { AssemblyView } from '../../src/genome/AssemblyView'
+import { fakeAccounts } from '../support/fakeApi'
 
 // The chunk cannot be loaded (a stale tab after a rebuild).
 vi.mock('../../src/genome/GenomeView', () => {
@@ -21,6 +22,7 @@ afterEach(() => {
 describe('AssemblyView when the view chunk fails to load', () => {
   it('shows the boundary alert with a Reload button, not a crash', async () => {
     const api: Api = {
+      accounts: fakeAccounts(),
       catalog: {
         listAssemblies: () => Promise.resolve([]),
         getJBrowseConfig: () =>

@@ -8,6 +8,7 @@ import type { Assembly, JBrowseConfig } from '../../src/api/catalog'
 import { ApiFailure } from '../../src/api/errors'
 import { AssemblyView } from '../../src/genome/AssemblyView'
 import type { Region } from '../../src/genome/location'
+import { fakeAccounts } from '../support/fakeApi'
 
 vi.mock('../../src/genome/GenomeView', () => {
   return {
@@ -41,6 +42,7 @@ const configFor = (acc: string): JBrowseConfig => ({
 function setup(getJBrowseConfig: (acc: string, s: AbortSignal) => Promise<JBrowseConfig>, assembly = one) {
   const fn = vi.fn(getJBrowseConfig)
   const api: Api = {
+    accounts: fakeAccounts(),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: fn },
   }
   const utils = render(
@@ -120,6 +122,7 @@ describe('AssemblyView', () => {
   it('fetches again for another accession and aborts the previous request', async () => {
     const signals: Record<string, AbortSignal> = {}
     const api: Api = {
+      accounts: fakeAccounts(),
       catalog: {
         listAssemblies: () => Promise.resolve([]),
         getJBrowseConfig: (acc, s) => {

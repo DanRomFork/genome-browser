@@ -9,7 +9,7 @@
   - `api/`: http4s server, handlers, `Main`.
   - `cli/`: decline admin commands.
   - `testkit/`: test-only helpers (Testcontainers Postgres, Flyway, rollback transactor, `DatabaseSuite`). `db`, `api`, `cli` depend on it as `test->compile`; never a main dependency.
-- `frontend/`: Vite, React, TypeScript. App shell, routes and the genome view (F1). The day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
+- `frontend/`: Vite, React, TypeScript. App shell, routes and the genome view (F1); `src/account/` holds the session context, account menu and (from F2) account pages. The day-1 spike is in git history (commit 08b977d, results in `docs/spike-results.md`).
 - `deploy/`: `compose.yaml` (postgres, api, cli profile, web); Dockerfiles for `api/`, `cli/` and `web/`; `web/templates/` (nginx config, filled from env at start) and `web/40-tls-cert.sh` (mounted or self-signed certificate); `import.sh` (in the cli image); `test/smoke/*.sh` (run by `check-all.sh images`).
 - `docs/`: implementation plan, system design and decisions (D-numbered). Design docs go here.
 

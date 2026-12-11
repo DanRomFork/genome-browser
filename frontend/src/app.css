@@ -25,3 +25,19 @@ main {
 main section {
   width: 100%;
 }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.account-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.account-menu a {
+  text-decoration: underline;
+}

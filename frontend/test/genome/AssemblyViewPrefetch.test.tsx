@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { AssemblyView } from '../../src/genome/AssemblyView'
+import { fakeAccounts } from '../support/fakeApi'
 
 // Alone in its file so the factory runs only when something requests the module: the counter starts at zero.
 const requested = vi.hoisted(() => ({ count: 0 }))
@@ -15,7 +16,10 @@ vi.mock('../../src/genome/GenomeView', () => {
 describe('AssemblyView chunk prefetch', () => {
   it('requests the view module on mount, while the config request is still pending', async () => {
     const getJBrowseConfig = vi.fn(() => new Promise<never>(() => undefined))
-    const api: Api = { catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig } }
+    const api: Api = {
+      catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig },
+      accounts: fakeAccounts(),
+    }
     expect(requested.count).toBe(0)
     render(
       <ApiProvider api={api}>

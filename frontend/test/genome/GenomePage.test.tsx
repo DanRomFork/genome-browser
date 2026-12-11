@@ -9,6 +9,7 @@ import type { Assembly } from '../../src/api/catalog'
 import { ApiFailure } from '../../src/api/errors'
 import GenomePage from '../../src/genome/GenomePage'
 import { formatLocation, type Region } from '../../src/genome/location'
+import { fakeAccounts } from '../support/fakeApi'
 
 // GenomePage is under test, not the view: a stand-in that shows what it was given and counts mounts.
 const mounts: string[] = []
@@ -58,6 +59,7 @@ function renderPage(
 ): { listAssemblies: typeof listAssemblies; unmount: () => void } {
   const fn = vi.fn(listAssemblies)
   const api: Api = {
+    accounts: fakeAccounts(),
     catalog: { listAssemblies: fn, getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }
   const { unmount } = render(
@@ -205,6 +207,7 @@ describe('GenomePage', () => {
     const user = userEvent.setup()
     mounts.length = 0
     const api: Api = {
+      accounts: fakeAccounts(),
       catalog: {
         listAssemblies: () => Promise.resolve([first, second]),
         getJBrowseConfig: () => Promise.reject(new Error('unused')),
@@ -246,6 +249,7 @@ describe('GenomePage', () => {
 
     function renderWithProbe(url: string, listAssemblies: () => Promise<Assembly[]>) {
       const api: Api = {
+        accounts: fakeAccounts(),
         catalog: { listAssemblies, getJBrowseConfig: () => Promise.reject(new Error('unused')) },
       }
       render(
@@ -339,6 +343,7 @@ describe('GenomePage', () => {
       mounts.length = 0
       views.length = 0
       const api: Api = {
+        accounts: fakeAccounts(),
         catalog: {
           listAssemblies: () => Promise.resolve([first, second]),
           getJBrowseConfig: () => Promise.reject(new Error('unused')),

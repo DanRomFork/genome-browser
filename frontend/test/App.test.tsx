@@ -3,9 +3,12 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from '../src/App'
+import { SessionProvider } from '../src/account/SessionContext'
 import { ApiProvider, type Api } from '../src/api/ApiContext'
+import { fakeAccounts } from './support/fakeApi'
 
 const fake: Api = {
+  accounts: fakeAccounts(),
   catalog: {
     listAssemblies: () => new Promise(() => undefined),
     getJBrowseConfig: () => Promise.reject(new Error('unused')),
@@ -15,14 +18,24 @@ const fake: Api = {
 function renderApp(url = '/') {
   return render(
     <ApiProvider api={fake}>
-      <MemoryRouter initialEntries={[url]}>
-        <App />
-      </MemoryRouter>
+      <SessionProvider>
+        <MemoryRouter initialEntries={[url]}>
+          <App />
+        </MemoryRouter>
+      </SessionProvider>
     </ApiProvider>,
   )
 }
 
 describe('App', () => {
+  it('shows the account menu in the header, and the genome page still renders anonymously', async () => {
+    renderApp()
+    const banner = screen.getByRole('banner')
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
+    expect(banner.contains(screen.getByRole('navigation', { name: 'Account' }))).toBe(true)
+    expect(screen.getByRole('main').textContent).toContain('Loading assemblies')
+  })
+
   it('renders the Genome Browser heading as a link home', () => {
     renderApp()
     const h1 = screen.getByRole('heading', { level: 1, name: 'Genome Browser' })

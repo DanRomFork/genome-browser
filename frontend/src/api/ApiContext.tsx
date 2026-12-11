@@ -1,10 +1,12 @@
 /* eslint-disable react-refresh/only-export-components -- the provider, its hook and the http factory belong together */
 import { createContext, useContext, type ReactNode } from 'react'
+import { httpAccountsApi, type AccountsApi } from './accounts'
 import { httpCatalogApi, type CatalogApi } from './catalog'
 import { createApiClient } from './client'
 
 export interface Api {
   catalog: CatalogApi
+  accounts: AccountsApi
 }
 
 const ApiContext = createContext<Api | undefined>(undefined)
@@ -20,5 +22,6 @@ export function useApi(): Api {
 }
 
 export function httpApi(): Api {
-  return { catalog: httpCatalogApi(createApiClient()) }
+  const client = createApiClient()
+  return { catalog: httpCatalogApi(client), accounts: httpAccountsApi(client) }
 }
