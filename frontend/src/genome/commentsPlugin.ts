@@ -1,0 +1,169 @@
+import { ConfigurationSchema } from '@jbrowse/core/configuration'
+import { BaseFeatureDataAdapter } from '@jbrowse/core/data_adapters/BaseAdapter'
+import Plugin from '@jbrowse/core/Plugin'
+import type PluginManager from '@jbrowse/core/PluginManager'
+import { AdapterType, DisplayType } from '@jbrowse/core/pluggableElementTypes'
+import { SimpleFeature, getContainingTrack, getContainingView, type Feature, type Region } from '@jbrowse/core/util'
+import { ObservableCreate } from '@jbrowse/core/util/rxjs'
+import type { MenuItem } from '@jbrowse/core/ui'
+import type { CommentsBridge } from '../comments/bridge'
+import { markerCountText } from '../comments/markers'
+import { COMMENTS_ADAPTER_TYPE, COMMENTS_TRACK_ID } from './viewOptions'
+
+const configSchema = ConfigurationSchema(
+  COMMENTS_ADAPTER_TYPE,
+  { assembly: { type: 'string', defaultValue: '' }, instance: { type: 'string', defaultValue: '' } },
+  { explicitlyTyped: true },
+)
+
+interface DisplayModel {
+  selectFeature(feature: Feature): void
+  contextMenuItems(): MenuItem[]
+  trackMenuItems(): MenuItem[]
+  contextMenuFeature: Feature | undefined
+}
+
+interface ViewModel {
+  navTo(query: { refName: string; start: number; end: number }): void
+}
+
+function isMarkerTrack(display: unknown): boolean {
+  const track = getContainingTrack(display) as unknown as { configuration: { trackId: string } }
+  return track.configuration.trackId === COMMENTS_TRACK_ID
+}
+
+function zoomToBin(display: unknown, feature: Feature): void {
+  const view = getContainingView(display) as unknown as ViewModel
+  view.navTo({
+    refName: feature.get('refName'),
+    start: feature.get('start'),
+    end: feature.get('end'),
+  })
+}
+
+function openMarker(display: unknown, feature: Feature, bridge: CommentsBridge | undefined): void {
+  if (feature.get('kind') === 'bin') zoomToBin(display, feature)
+  else bridge?.openThread(String(feature.get('threadId')))
+}
+
+/**
+ * The comment-marker track: an adapter that asks the bridge for markers, and a display extension that sends marker
+ * clicks to our panel instead of JBrowse's feature modal. The adapter runs on the main thread (main-thread RPC), so
+ * the closure over the bridge is reachable; a web-worker RPC would need another design. Features carry no user text.
+ */
+export function createCommentsPlugin(): {
+  plugin: new () => Plugin
+  setBridge(bridge: CommentsBridge | undefined): void
+} {
+  const instance = crypto.randomUUID()
+  let current: CommentsBridge | undefined
+  const getBridge = () => current
+  class CommentMarkersAdapter extends BaseFeatureDataAdapter {
+    async getRefNames() {
+      return Promise.resolve(getBridge()?.sequenceNames() ?? [])
+    }
+
+    // Density comes from the server's bins, so JBrowse never samples and never shows "zoom in".
+    async getMultiRegionFeatureDensityStats() {
+      return Promise.resolve({ featureDensity: 0 })
+    }
+
+    getFeatures(region: Region) {
+      return ObservableCreate<Feature>(async (observer) => {
+        const markers = (await getBridge()?.markers(region)) ?? []
+        for (const m of markers) {
+          observer.next(
+            new SimpleFeature({
+              uniqueId: m.uniqueId,
+              refName: m.refName,
+              start: m.start,
+              end: m.end,
+              kind: m.kind,
+              ...(m.kind === 'thread' ? { threadId: m.threadId, label: m.label } : {}),
+              countText: markerCountText(m),
+            }),
+          )
+        }
+        observer.complete()
+      })
+    }
+
+    freeResources() {
+      // nothing is held between requests
+    }
+  }
+
+  class CommentsPlugin extends Plugin {
+    name = 'CommentsPlugin'
+
+    install(pluginManager: PluginManager) {
+      pluginManager.addAdapterType(
+        () => new AdapterType({ name: COMMENTS_ADAPTER_TYPE, configSchema, AdapterClass: CommentMarkersAdapter }),
+      )
+      // JBrowse keeps adapter instances by adapter config, for the whole page. Stamping each plugin's id into the
+      // config gives every mount of the genome view its own adapter, so markers always reach the current bridge.
+      pluginManager.addToExtensionPoint('Core-preProcessTrackConfig', (snapshot: unknown) => {
+        const track = snapshot as { adapter?: { type?: string } }
+        return track.adapter?.type === COMMENTS_ADAPTER_TYPE
+          ? { ...track, adapter: { ...track.adapter, instance } }
+          : snapshot
+      })
+      pluginManager.addToExtensionPoint('Core-extendPluggableElement', (element: unknown) => {
+        if (element instanceof DisplayType && element.name === 'LinearBasicDisplay') {
+          const type = element as unknown as {
+            stateModel: { extend(init: (self: DisplayModel) => object): unknown }
+          }
+          type.stateModel = type.stateModel.extend((self) => {
+            const superSelect = self.selectFeature.bind(self)
+            const superMenu = self.contextMenuItems.bind(self)
+            const superTrackMenu = self.trackMenuItems.bind(self)
+            return {
+              actions: {
+                selectFeature(feature: Feature) {
+                  if (isMarkerTrack(self)) openMarker(self, feature, getBridge())
+                  else superSelect(feature)
+                },
+              },
+              views: {
+                // JBrowse's "Show tooltips" would turn its HTML tooltips back on for the markers.
+                trackMenuItems(): MenuItem[] {
+                  const items = superTrackMenu()
+                  if (!isMarkerTrack(self)) return items
+                  return items.map((item) =>
+                    'subMenu' in item
+                      ? {
+                          ...item,
+                          subMenu: item.subMenu.filter((sub) => !('label' in sub && sub.label === 'Show tooltips')),
+                        }
+                      : item,
+                  )
+                },
+                contextMenuItems(): MenuItem[] {
+                  const feature = self.contextMenuFeature
+                  if (!isMarkerTrack(self)) return superMenu()
+                  if (!feature) return []
+                  return [
+                    {
+                      label: feature.get('kind') === 'bin' ? 'Zoom to bin' : 'Open thread',
+                      onClick: () => {
+                        openMarker(self, feature, getBridge())
+                      },
+                    },
+                  ]
+                },
+              },
+            }
+          }) as never
+        }
+        return element
+      })
+    }
+  }
+
+  return {
+    plugin: CommentsPlugin,
+    setBridge(bridge) {
+      current = bridge
+    },
+  }
+}

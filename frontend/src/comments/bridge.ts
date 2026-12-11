@@ -3,7 +3,7 @@ import type { Region } from '../genome/location'
 
 /**
  * What a marker carries into JBrowse. Only ids, spans, the server-computed label and counts:
- * no comment text, author or preview (D40). Coordinates are 0-based, half-open.
+ * no comment text, author or preview (D39). Coordinates are 0-based, half-open.
  */
 export type MarkerFeature =
   | {

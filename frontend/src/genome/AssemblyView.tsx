@@ -72,7 +72,12 @@ export function AssemblyView({
       }
     >
       <Suspense fallback={loading}>
-        <GenomeView config={config.value} initialLocation={initialLocation} onLocationChange={onLocationChange} />
+        <GenomeView
+          assembly={assembly}
+          config={config.value}
+          initialLocation={initialLocation}
+          onLocationChange={onLocationChange}
+        />
       </Suspense>
     </ErrorBoundary>
   )
