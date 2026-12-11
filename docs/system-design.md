@@ -5,7 +5,7 @@ Draft v0.37 · 2026-12-11 · Status: ready to build; spike done, results in `doc
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
 
 **Changes in v0.37:**
-- F2.1b–d: session context and account menu, sign-in, sign-up and terms pages (routes in §4.4).
+- F2.1b–d, F2.2a: session context and account menu, sign-in, sign-up, terms and reset-password pages (routes in §4.4).
 - F2.1a: `GET /session` (always 200: `{user}` when the cookie is a live session, `{}` otherwise) so the app shell can show who is signed in without a 401 on every anonymous page load (browsers log 401 fetches as console errors). The accounts resource now also omits optional fields instead of printing `null` (§4.2, D35).
 
 **Changes in v0.36:**
@@ -356,6 +356,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
   - `?loc=<ref>:<start>..<end>`: 1-based inclusive, as JBrowse's location box shows it. Commas and `-` as separator are accepted; reference aliases resolve to the canonical name; the end is clamped to the sequence. A location off the assembly opens the default view with a notice.
   - `/signin?next=<path>` (F2.1c): sign-in; `next` is followed only if it is a same-site path that is not an auth page (compared as the router matches: any case, trailing slash). Empty fields are checked in the browser so they never spend a slot of nginx's login limit.
   - `/signup#invite=<token>` (F2.1d), as `invite create` prints it: sign-up; the token stays in the fragment (never sent to the server in the URL or a Referer) and is dropped from history on success. Field checks mirror the domain rules (Java `strip()` whitespace, emails lower-cased, NFC/NFKC code-point lengths).
+  - `/reset-password#token=<token>` (F2.2a), as `reset-link create` prints it: one new-password field; on success the browser shows signed out at once (the server ended that account's sessions), re-checks `GET /session` (a visitor signed in as another account stays signed in), and lands on `/signin` with a notice. A bad, used or expired link says to ask an administrator for a new one.
   - `/terms` (F2.1d): the draft terms (version `cc-by-4.0-v1`, the value of `Terms.CurrentVersion` that sign-up records; a test keeps them equal).
   - The header shows "Sign in" or the display name and a Sign out button (POST), from `GET /session` (F2.1a–b).
   - Any other path shows the not-found page. `/t/{id}` shows it until F3.7.

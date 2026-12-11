@@ -30,3 +30,16 @@ export function signUpFailureMessage(error: unknown): string {
   if (error.status === 429) return 'Too many attempts. Try again in a little while.'
   return RETRYABLE
 }
+
+/**
+ * Reset errors. A bad, expired or used link and a password-rule failure are both 400 invalid_request, told apart only by
+ * the message text; the client checks the rules first, so a 400 is worded as a link problem.
+ */
+export function resetFailureMessage(error: unknown): string {
+  if (!(error instanceof ApiFailure)) return RETRYABLE
+  if (error.status === 0) return 'Could not reach the server. Check your connection and try again.'
+  if (error.status === 400)
+    return 'This reset link is invalid, has expired or was used already. Ask an administrator for a new link.'
+  if (error.status === 429) return 'Too many attempts. Try again in a little while.'
+  return RETRYABLE
+}

@@ -2,6 +2,7 @@ import { Link, Route, Routes } from 'react-router'
 import './app.css'
 import AccountMenu from './account/AccountMenu'
 import GenomePage from './genome/GenomePage'
+import ResetPasswordPage from './account/ResetPasswordPage'
 import SignInPage from './account/SignInPage'
 import SignUpPage from './account/SignUpPage'
 import TermsPage from './account/TermsPage'
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/terms" element={<TermsPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

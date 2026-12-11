@@ -1,9 +1,10 @@
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
-// Budget: nginx allows 10 logins a minute per IP (burst 10) and failed ones count. Per browser project the suite makes 4:
-// smoke (1, alice), account-menu (1, bob) and this spec (2, bob: one wrong password, one success). The spec signs in as
-// bob; a new session does not end the seeded ones other specs use.
+// Budget: nginx allows 10 logins a minute per IP (burst 10) and failed ones count. Per browser project the suite makes 5:
+// smoke (1, alice), account-menu (1, bob), reset-password (1, its own user) and this spec (2, bob: one wrong password,
+// one success). The spec signs in as bob;
+// a new session does not end the seeded ones other specs use.
 test.describe('sign-in page', () => {
   test('a wrong password shows the generic message, keeps the email, clears the password and focuses the alert', async ({
     page,
