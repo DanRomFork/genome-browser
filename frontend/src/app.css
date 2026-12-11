@@ -79,3 +79,13 @@ header {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+button.danger {
+  background: #b00020;
+  color: #fff;
+  border: 1px solid #b00020;
+}
+
+.notice {
+  margin: 0.5rem 0;
+}

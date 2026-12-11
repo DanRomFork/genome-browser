@@ -4,6 +4,7 @@ import { useApi } from '../api/ApiContext'
 import { Field, FormAlert, PasswordField } from './fields'
 import { signInFailureMessage } from './messages'
 import { safeReturnPath } from './paths'
+import { noticeFrom } from './noticeFrom'
 import { useSession } from './SessionContext'
 import { useSubmitting } from './useSubmitting'
 
@@ -106,9 +107,4 @@ export default function SignInPage() {
       <p>Accounts are by invitation only.</p>
     </>
   )
-}
-
-function noticeFrom(state: unknown): string | undefined {
-  if (typeof state !== 'object' || state === null || !('notice' in state)) return undefined
-  return typeof state.notice === 'string' ? state.notice : undefined
 }

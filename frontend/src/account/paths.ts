@@ -23,9 +23,17 @@ export function safeReturnPath(raw: string | null): string {
 }
 
 /** react-router matches paths case-insensitively and ignores a trailing slash, so compare the same way. */
+function normalisePath(pathname: string): string {
+  return pathname.toLowerCase().replace(/\/+$/, '')
+}
+
 function isAuthPath(pathname: string): boolean {
-  const normalised = pathname.toLowerCase().replace(/\/+$/, '')
-  return AUTH_PATHS.includes(normalised)
+  return AUTH_PATHS.includes(normalisePath(pathname))
+}
+
+/** True for the sign-in page however the router matched it (any case, trailing slash). */
+export function isSignInPath(pathname: string): boolean {
+  return normalisePath(pathname) === SIGN_IN_PATH
 }
 
 /** '/signin' when there is nowhere useful to return to. */

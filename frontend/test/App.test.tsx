@@ -15,7 +15,7 @@ const fake: Api = {
   },
 }
 
-function renderApp(url = '/') {
+function renderApp(url: string | { pathname: string; state?: unknown } = '/') {
   return render(
     <ApiProvider api={fake}>
       <SessionProvider>
@@ -26,6 +26,25 @@ function renderApp(url = '/') {
     </ApiProvider>,
   )
 }
+
+describe('App notice banner', () => {
+  it('shows a notice from location.state above the page', async () => {
+    renderApp({ pathname: '/terms', state: { notice: 'Your account has been deleted.' } })
+    expect((await screen.findByText('Your account has been deleted.')).getAttribute('role')).toBe('status')
+  })
+
+  it('does not show it twice on /signin, which shows its own', async () => {
+    renderApp({ pathname: '/signin', state: { notice: 'Your session has ended. Sign in again.' } })
+    await screen.findByRole('heading', { level: 2, name: 'Sign in' })
+    expect(screen.getAllByText('Your session has ended. Sign in again.')).toHaveLength(1)
+  })
+
+  it('shows no banner without a notice', async () => {
+    renderApp('/terms')
+    await screen.findByRole('heading', { level: 2, name: 'Terms' })
+    expect(document.querySelector('.notice')).toBeNull()
+  })
+})
 
 describe('App', () => {
   it('shows the account menu in the header, and the genome page still renders anonymously', async () => {

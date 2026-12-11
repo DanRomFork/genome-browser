@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import { signInPath } from './paths'
 import { useSession } from './SessionContext'
@@ -9,6 +9,7 @@ export default function AccountMenu() {
   const session = useSession()
   const { state } = session
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const signingOut = useRef(false)
 
   if (state.status === 'loading') return null
@@ -27,6 +28,7 @@ export default function AccountMenu() {
     accounts.logOut().then(
       () => {
         signingOut.current = false
+        if (pathname === '/account') void navigate('/')
         session.signedOut()
       },
       () => {
@@ -39,6 +41,7 @@ export default function AccountMenu() {
   return (
     <nav className="account-menu" aria-label="Account">
       <span>{state.me.display_name}</span>
+      <Link to="/account">Account</Link>
       <button type="button" onClick={signOut}>
         Sign out
       </button>

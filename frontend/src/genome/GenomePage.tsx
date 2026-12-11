@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Assembly } from '../api/catalog'
 import { AssemblySwitcher } from './AssemblySwitcher'
@@ -10,6 +10,7 @@ import { useAsync } from './useAsync'
 export default function GenomePage() {
   const { catalog } = useApi()
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const load = useCallback((signal: AbortSignal) => catalog.listAssemblies(signal), [catalog])
   const assemblies = useAsync(load)
 
@@ -73,7 +74,8 @@ export default function GenomePage() {
               next.set('loc', loc)
               return next
             },
-            { replace: true },
+            // Keep location.state: a one-off notice (e.g. after deleting an account) must survive the URL update.
+            { replace: true, state: location.state as unknown },
           )
         }}
       />

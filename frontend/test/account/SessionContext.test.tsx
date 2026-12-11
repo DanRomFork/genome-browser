@@ -76,10 +76,11 @@ describe('SessionProvider', () => {
   it('becomes unknown, keeping the error, when getSession fails', async () => {
     const error = new Error('boom')
     renderSession(() => Promise.reject(error))
+    // The control is published from an effect, so read it inside the wait too.
     await waitFor(() => {
       expect(state()).toBe('unknown')
+      expect(ctl().state).toEqual({ status: 'unknown', error })
     })
-    expect(ctl().state).toEqual({ status: 'unknown', error })
   })
 
   it('calls getSession once on mount', async () => {
@@ -208,6 +209,7 @@ describe('SessionProvider', () => {
     renderSession(getSession)
     await waitFor(() => {
       expect(state()).toBe('signedIn:Ann')
+      expect(ctl().state.status).toBe('signedIn')
     })
     const before = ctl().state
     act(() => {
@@ -219,8 +221,10 @@ describe('SessionProvider', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(state()).toBe('signedIn:Ann')
-    expect(ctl().state).toEqual(before)
+    await waitFor(() => {
+      expect(state()).toBe('signedIn:Ann')
+      expect(ctl().state).toEqual(before)
+    })
   })
 
   it('a failed refresh from anonymous becomes unknown', async () => {
@@ -234,10 +238,11 @@ describe('SessionProvider', () => {
     act(() => {
       ctl().refresh()
     })
+    // The control is published from an effect, so read it inside the wait too.
     await waitFor(() => {
       expect(state()).toBe('unknown')
+      expect(ctl().state).toEqual({ status: 'unknown', error })
     })
-    expect(ctl().state).toEqual({ status: 'unknown', error })
   })
 
   it('a successful refresh after a failed one still updates a signed-in user', async () => {

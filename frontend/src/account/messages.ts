@@ -43,3 +43,22 @@ export function resetFailureMessage(error: unknown): string {
   if (error.status === 429) return 'Too many attempts. Try again in a little while.'
   return RETRYABLE
 }
+
+/** "Try again in 2 minutes." style wait text for a Retry-After of up to 900 seconds. */
+function waitText(seconds: number | undefined): string {
+  if (seconds === undefined || seconds <= 0) return 'a little while'
+  if (seconds < 60) return `${String(seconds)} ${seconds === 1 ? 'second' : 'seconds'}`
+  const minutes = Math.ceil(seconds / 60)
+  return `${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'}`
+}
+
+/**
+ * Errors of the change-password and delete-account forms, other than 401 (the caller ends the session) and 403
+ * (the caller shows it on the password field).
+ */
+export function accountFailureMessage(error: unknown): string {
+  if (!(error instanceof ApiFailure)) return RETRYABLE
+  if (error.status === 0) return 'Could not reach the server. Check your connection and try again.'
+  if (error.status === 429) return `Too many attempts. Try again in ${waitText(error.retryAfter)}.`
+  return RETRYABLE
+}

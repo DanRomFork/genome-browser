@@ -327,6 +327,7 @@ describe('GenomePage', () => {
       return (
         <>
           <output data-testid="url">{location.pathname + location.search}</output>
+          <output data-testid="state">{JSON.stringify(location.state)}</output>
           <button
             type="button"
             onClick={() => {
@@ -339,7 +340,7 @@ describe('GenomePage', () => {
       )
     }
 
-    function setup(url: string, entries: string[] = [url]) {
+    function setup(url: string, entries: (string | { pathname: string; state: unknown })[] = [url]) {
       mounts.length = 0
       views.length = 0
       const api: Api = {
@@ -388,6 +389,16 @@ describe('GenomePage', () => {
       expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000001.1%3A200..600')
       await user.click(screen.getByRole('button', { name: 'back' }))
       expect(url()).toBe('/elsewhere')
+    })
+
+    it('keeps location.state (a one-off notice) when the URL follows the view', async () => {
+      setup('/', [{ pathname: '/', state: { notice: 'Your account has been deleted.' } }])
+      await screen.findByText(/GCF_000000001\.1 at /)
+      act(() => {
+        latest()(region(99, 500))
+      })
+      expect(url()).toContain('loc=NC_000001.1')
+      expect(screen.getByTestId('state').textContent).toBe('{"notice":"Your account has been deleted."}')
     })
 
     it('does not write when the loc is unchanged', async () => {

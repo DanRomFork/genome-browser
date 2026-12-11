@@ -5,7 +5,7 @@ Draft v0.37 · 2026-12-11 · Status: ready to build; spike done, results in `doc
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
 
 **Changes in v0.37:**
-- F2.1b–d, F2.2a: session context and account menu, sign-in, sign-up, terms and reset-password pages (routes in §4.4).
+- F2.1b–d, F2.2a–b: session context and account menu, sign-in, sign-up, terms, reset-password and account pages, one-off notices (routes in §4.4).
 - F2.1a: `GET /session` (always 200: `{user}` when the cookie is a live session, `{}` otherwise) so the app shell can show who is signed in without a 401 on every anonymous page load (browsers log 401 fetches as console errors). The accounts resource now also omits optional fields instead of printing `null` (§4.2, D35).
 
 **Changes in v0.36:**
@@ -357,6 +357,8 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
   - `/signin?next=<path>` (F2.1c): sign-in; `next` is followed only if it is a same-site path that is not an auth page (compared as the router matches: any case, trailing slash). Empty fields are checked in the browser so they never spend a slot of nginx's login limit.
   - `/signup#invite=<token>` (F2.1d), as `invite create` prints it: sign-up; the token stays in the fragment (never sent to the server in the URL or a Referer) and is dropped from history on success. Field checks mirror the domain rules (Java `strip()` whitespace, emails lower-cased, NFC/NFKC code-point lengths).
   - `/reset-password#token=<token>` (F2.2a), as `reset-link create` prints it: one new-password field; on success the browser shows signed out at once (the server ended that account's sessions), re-checks `GET /session` (a visitor signed in as another account stays signed in), and lands on `/signin` with a notice. A bad, used or expired link says to ask an administrator for a new one.
+  - `/account` (F2.2b): display name, email (shown only here) and member-since; change password (keeps this session, ends the others; a wrong current password is marked on its field and counts toward the per-email limit) and delete account (password plus a labelled "Delete my account" button, no dialog; lands on `/` with a one-off notice). Only a visitor who arrives without a session is redirected to sign-in; when the session ends on the page, the action that ended it navigates (sign out to `/`, a 401 to sign-in with "Your session has ended").
+  - One-off notices travel in `location.state.notice`; a banner above the routes shows them once and removes them from the history entry, so a reload or Back does not repeat them (the sign-in page shows its own).
   - `/terms` (F2.1d): the draft terms (version `cc-by-4.0-v1`, the value of `Terms.CurrentVersion` that sign-up records; a test keeps them equal).
   - The header shows "Sign in" or the display name and a Sign out button (POST), from `GET /session` (F2.1a–b).
   - Any other path shows the not-found page. `/t/{id}` shows it until F3.7.

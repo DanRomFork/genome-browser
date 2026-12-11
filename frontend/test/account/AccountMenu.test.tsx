@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import AccountMenu from '../../src/account/AccountMenu'
 import { SessionProvider } from '../../src/account/SessionContext'
@@ -165,6 +165,8 @@ describe('AccountMenu', () => {
     renderMenu({ getSession: () => Promise.resolve(ann), logOut })
     const button = await screen.findByRole('button', { name: 'Sign out' })
     await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Account' }))
+    await user.tab()
     expect(document.activeElement).toBe(button)
     await user.keyboard('{Enter}')
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
@@ -177,5 +179,74 @@ describe('AccountMenu', () => {
     const link = await screen.findByRole('link', { name: 'Sign in' })
     await user.tab()
     expect(document.activeElement).toBe(link)
+  })
+
+  it('signed in: an Account link to /account next to the name', async () => {
+    renderMenu({ getSession: () => Promise.resolve(ann) })
+    const link = await screen.findByRole('link', { name: 'Account' })
+    expect(link.getAttribute('href')).toBe('/account')
+    expect(screen.getByRole('navigation', { name: 'Account' }).textContent).toContain('Ann')
+  })
+
+  it('anonymous: no Account link', async () => {
+    renderMenu({})
+    await screen.findByRole('link', { name: 'Sign in' })
+    expect(screen.queryByRole('link', { name: 'Account' })).toBeNull()
+  })
+
+  it('signing out while on /account goes to /, elsewhere stays', async () => {
+    const user = userEvent.setup()
+    const api: Api = {
+      accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), logOut: () => Promise.resolve() }),
+      catalog: {
+        listAssemblies: () => Promise.resolve([]),
+        getJBrowseConfig: () => Promise.reject(new Error('unused')),
+      },
+    }
+    function Where() {
+      const l = useLocation()
+      return <output data-testid="where">{l.pathname}</output>
+    }
+    render(
+      <ApiProvider api={api}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/account']}>
+            <Where />
+            <AccountMenu />
+          </MemoryRouter>
+        </SessionProvider>
+      </ApiProvider>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/')
+  })
+
+  it('signing out on another page stays on it', async () => {
+    const user = userEvent.setup()
+    const api: Api = {
+      accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), logOut: () => Promise.resolve() }),
+      catalog: {
+        listAssemblies: () => Promise.resolve([]),
+        getJBrowseConfig: () => Promise.reject(new Error('unused')),
+      },
+    }
+    function Where() {
+      const l = useLocation()
+      return <output data-testid="where">{l.pathname}</output>
+    }
+    render(
+      <ApiProvider api={api}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/terms']}>
+            <Where />
+            <AccountMenu />
+          </MemoryRouter>
+        </SessionProvider>
+      </ApiProvider>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('link', { name: 'Sign in' })
+    expect(screen.getByTestId('where').textContent).toBe('/terms')
   })
 })
