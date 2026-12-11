@@ -142,6 +142,25 @@ paths:
                 type: string
         "403":
           $ref: "#/components/responses/Forbidden"
+  /session:
+    get:
+      operationId: getSession
+      summary: The signed-in user, if any; never 401
+      description: >-
+        For the app shell. A missing, invalid or expired cookie reads as anonymous (no `user`),
+        so an anonymous page load makes no failed request.
+      tags: [accounts]
+      x-jvm-package: accounts
+      security:
+        - {}
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The current session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
   /me:
     get:
       operationId: getMe
@@ -987,6 +1006,12 @@ components:
         created_at:
           type: string
           format: date-time
+    Session:
+      type: object
+      additionalProperties: false
+      properties:
+        user:
+          $ref: "#/components/schemas/Me"
     AssemblyList:
       type: object
       additionalProperties: false

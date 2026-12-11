@@ -11,6 +11,7 @@ import genomebrowser.api.generated.accounts.AccountsResource.{
   ChangePasswordResponse,
   DeleteMeResponse,
   GetMeResponse,
+  GetSessionResponse,
   LogInResponse,
   LogOutResponse,
   ResetPasswordResponse,
@@ -22,6 +23,7 @@ import genomebrowser.api.generated.definitions.{
   ErrorCode,
   LoginRequest,
   PasswordResetRequest,
+  Session,
   SignUpRequest
 }
 import genomebrowser.db.accounts.{
@@ -161,6 +163,14 @@ final class AccountsHandlerImpl[F[_]: Monad](
       authContext: Either[AuthError.Forbidden.type, Option[AuthenticatedUser]]
   ): F[LogOutResponse] =
     authContext.toOption.flatten.traverse_(au => sessions.end(au.session)).as(respond.NoContent(cookies.clear))
+
+  override def getSession(respond: GetSessionResponse.type)(
+      authContext: Either[AuthError.Forbidden.type, Option[AuthenticatedUser]]
+  ): F[GetSessionResponse] =
+    (respond.Ok(
+      Session(user = authContext.toOption.flatten.map(au => AccountsMapping.me(au.user)))
+    ): GetSessionResponse)
+      .pure[F]
 
   override def getMe(respond: GetMeResponse.type)(authContext: Either[AuthError, AuthenticatedUser]): F[GetMeResponse] =
     ((authContext match {

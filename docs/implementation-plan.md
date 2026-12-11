@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0–B6, F0 and F1 done. Next: F2.1.
+**Status:** P, B0–B6, F0 and F1 done. Next: F2.1a.
 
 ## How the work runs
 
@@ -200,9 +200,13 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 
 ### F2 Account UI
 
-- **F2.1** Sign-up, sign-in and sign-out pages (invite token; CC BY 4.0 terms). The router already exists (added in F1); F2.1 adds its routes.
-- **F2.2** Reset, change-password and delete-account pages.
-- **F2.3** e2e account flow: invite, sign-up, sign-out, sign-in, delete account.
+- **F2.1a** `GET /session` (always 200: the signed-in user, or `{}`), so anonymous page loads make no 401 request.
+- **F2.1b** Accounts API module, session context, header account menu with a Sign out button (POST).
+- **F2.1c** Sign-in page (`/signin`, safe same-site return path).
+- **F2.1d** Sign-up page (`/signup#invite=…`, as `invite create` prints) and terms page (`/terms`, CC BY 4.0; drafted text for the prototype, legal review before public hosting).
+- **F2.2a** Reset-password page (`/reset-password#token=…`, as `reset-link create` prints).
+- **F2.2b** Account page (`/account`): change password; delete account (password + a labelled "Delete my account" button).
+- **F2.3** e2e account flow: invite, sign-up, sign-out, sign-in, reset link, change password, delete account; links minted by the real CLI.
 
 **Done when:** the e2e account flow is green in CI.
 

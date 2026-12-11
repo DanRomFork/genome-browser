@@ -73,6 +73,7 @@ class AuthMatrixHttpSuite extends DatabaseSuite {
     (Method.POST -> "/signup") -> MatrixOpen,
     (Method.POST -> "/login") -> MatrixOpen,
     (Method.POST -> "/logout") -> MatrixOpen,
+    (Method.GET -> "/session") -> MatrixRead(_ => MatrixReq("/session")),
     (Method.GET -> "/me") -> MatrixRequired(Status.Ok, _ => MatrixReq("/me")),
     (Method.DELETE -> "/me") -> MatrixRequired(
       Status.NoContent,

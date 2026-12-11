@@ -22,8 +22,10 @@ object ApiRoutes {
   def apply[F[_]: Async](handlers: Handlers[F], authenticator: Authenticator[F]): HttpRoutes[F] =
     new HealthResource[F]().routes(handlers.health) <+>
       new CatalogResource[F]().routes(handlers.catalog) <+>
-      new AccountsResource[F, AuthenticatedUser](authenticator.guardrail(AccountsResource.AuthError.Unauthorized))
-        .routes(handlers.accounts) <+>
+      new AccountsResource[F, AuthenticatedUser](authenticator.guardrail(AccountsResource.AuthError.Unauthorized)) {
+        // Optional response fields are omitted rather than null: the schemas are closed and not nullable.
+        override def defaultPrinter: Printer = Printer.noSpaces.copy(dropNullValues = true)
+      }.routes(handlers.accounts) <+>
       new CommentsResource[F, AuthenticatedUser](authenticator.guardrail(CommentsResource.AuthError.Unauthorized)) {
         // Optional response fields are omitted rather than null: the schemas are closed and not nullable.
         override def defaultPrinter: Printer = Printer.noSpaces.copy(dropNullValues = true)
