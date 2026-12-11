@@ -8,12 +8,13 @@ import { SessionProvider } from '../../src/account/SessionContext'
 import type { AccountsApi, Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { ApiFailure } from '../../src/api/errors'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-12-06T10:00:00Z' }
 
 function renderMenu(accounts: Partial<AccountsApi>, url = '/') {
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts(accounts),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }
@@ -197,6 +198,7 @@ describe('AccountMenu', () => {
   it('signing out while on /account goes to /, elsewhere stays', async () => {
     const user = userEvent.setup()
     const api: Api = {
+      comments: fakeComments(),
       accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), logOut: () => Promise.resolve() }),
       catalog: {
         listAssemblies: () => Promise.resolve([]),
@@ -225,6 +227,7 @@ describe('AccountMenu', () => {
   it('signing out on another page stays on it', async () => {
     const user = userEvent.setup()
     const api: Api = {
+      comments: fakeComments(),
       accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), logOut: () => Promise.resolve() }),
       catalog: {
         listAssemblies: () => Promise.resolve([]),

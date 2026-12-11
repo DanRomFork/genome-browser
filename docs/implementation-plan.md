@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). Next: F3.1.
+**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). Next: F3.1 (F3 in execution order as listed).
 
 ## How the work runs
 
@@ -213,14 +213,18 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 ### F3 Comments UI
 
 - **F3.1** API seam: a `CommentsApi` interface injected through React context.
-- **F3.2** Marker track plugin: adapter, density bins, marker labels from `feature_label`.
-- **F3.3** Own side panel, read-only (D30).
-- **F3.4** Rubber-band create ("comment on this range").
+- **F3.2a** Marker data (pure): bins and labels from `getMarkers`.
+- **F3.2b** Marker track plugin: a JBrowse plugin and adapter (`genome/commentsPlugin.ts`); markers show the server's `feature_label` and the comment count. No user text ever enters a JBrowse feature (JBrowse renders tooltips as HTML and auto-links).
+- **F3.3a** Own side panel (D30), read-only thread view: a right column (~24rem), always visible.
+- **F3.3b** "Comments in view" list in the panel when no thread is open (the keyboard path to markers).
+- **F3.7** Permalink route `/t/{id}`: redirects to `/?assembly=…&loc=…&thread=…`; the open thread lives in the URL, Back closes it.
+- **F3.9** Hover preview, rendered as a plain React text node (never as HTML or through a linkifier: a preview can hold raw HTML and link text verbatim, §4.4).
+- **F3.4a** New-thread form and write plumbing: idempotent create with client ids, 409/410 rules; signed-out visitors are sent to sign in and the started comment is kept.
+- **F3.4b** Rubber-band create ("comment on this range"); markers refresh after a write.
 - **F3.5** Right-click create ("comment on this feature"). Sends the GFF3 ID (`feature.get('id')`, not `id()`) of the gene or transcript, the part (`gene`, `transcript`, `exon`, `intron`) and that part's span, and shows the server's label. The frontend numbers no exons and builds no labels (D37). Confirmed by the F0.5 probe tests on JBrowse 4.3.0: a right-click on a transcript row gives that mRNA, with its parent gene and child exons; a right-click on the gene's label gives the gene (`gene` is sent only then). JBrowse never says which exon was clicked, so exon or intron comes from the click coordinate (`view.pxToBp`) against the transcript's children. For F3: JBrowse draws each track in blocks, each with its own overlay, and a feature crossing a block edge is drawn in each block, so hover and click handling must resolve the block under the pointer.
-- **F3.6** Reply and delete own comment.
-- **F3.7** Permalink route `/t/{id}`.
-- **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400").
-- **F3.9** Hover preview, rendered as a plain React text node (never as HTML or through a linkifier: a preview can hold raw HTML and link text verbatim, §4.4); markers refresh after a write.
+- **F3.8** Coordinate-entry dialog ("Comment on ctgA:1,201–1,400"); a single base is allowed.
+- **F3.6** Reply and delete own comment. Comment text is shown exactly as typed (plain text); the Markdown renderer is F4.1, next after F3. Editing is F4.2.
+- **F3.12** Thread list per genome (FR17), newest first, linking to each thread.
 - **F3.10** e2e create flows: rubber band, right-click, dialog.
 - **F3.11** e2e reply, delete, permalink, anonymous read-only, deleted user.
 

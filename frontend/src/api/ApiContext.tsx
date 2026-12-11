@@ -3,10 +3,12 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { httpAccountsApi, type AccountsApi } from './accounts'
 import { httpCatalogApi, type CatalogApi } from './catalog'
 import { createApiClient } from './client'
+import { httpCommentsApi, type CommentsApi } from './comments'
 
 export interface Api {
   catalog: CatalogApi
   accounts: AccountsApi
+  comments: CommentsApi
 }
 
 const ApiContext = createContext<Api | undefined>(undefined)
@@ -23,5 +25,5 @@ export function useApi(): Api {
 
 export function httpApi(): Api {
   const client = createApiClient()
-  return { catalog: httpCatalogApi(client), accounts: httpAccountsApi(client) }
+  return { catalog: httpCatalogApi(client), accounts: httpAccountsApi(client), comments: httpCommentsApi(client) }
 }

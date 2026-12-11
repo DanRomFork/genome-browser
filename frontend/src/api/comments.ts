@@ -1,0 +1,81 @@
+import type { ApiClient } from './client'
+import { send, sendNoContent } from './send'
+import type { components } from './schema'
+
+export type Markers = components['schemas']['Markers']
+export type ThreadSummary = components['schemas']['ThreadSummary']
+export type MarkerBin = components['schemas']['MarkerBin']
+export type Thread = components['schemas']['Thread']
+export type Comment = components['schemas']['Comment']
+export type FeaturePart = components['schemas']['FeaturePart']
+
+export interface NewThreadInput {
+  assembly: string
+  sequence: string
+  /** 0-based. */
+  start: number
+  /** Exclusive. */
+  end: number
+  body: string
+  featureContext?: { annotationSetId: string; featureId: string; part: FeaturePart }
+}
+
+export interface CommentsApi {
+  /** No signal from JBrowse's adapter (it cannot cancel); the in-view list passes one. */
+  getMarkers(assembly: string, sequence: string, start: number, end: number, signal?: AbortSignal): Promise<Markers>
+  getThread(id: string, signal: AbortSignal): Promise<Thread>
+  /** 201 and 200 (a replay) both resolve. */
+  createThread(id: string, input: NewThreadInput): Promise<Thread>
+  /** 201 and 200 (a replay) both resolve. */
+  reply(threadId: string, commentId: string, body: string): Promise<Comment>
+  deleteComment(commentId: string): Promise<void>
+}
+
+export function httpCommentsApi(client: ApiClient): CommentsApi {
+  return {
+    getMarkers(assembly, sequence, start, end, signal) {
+      return send(signal, () =>
+        client.GET('/assemblies/{asm}/markers', {
+          params: { path: { asm: assembly }, query: { seq: sequence, start, end } },
+          signal,
+        }),
+      )
+    },
+    getThread(id, signal) {
+      return send(signal, () => client.GET('/threads/{id}', { params: { path: { id } }, signal }))
+    },
+    createThread(id, input) {
+      const { featureContext } = input
+      return send(undefined, () =>
+        client.PUT('/threads/{id}', {
+          params: { path: { id } },
+          body: {
+            assembly: input.assembly,
+            sequence: input.sequence,
+            start: input.start,
+            end: input.end,
+            body: input.body,
+            ...(featureContext && {
+              feature_context: {
+                annotation_set_id: featureContext.annotationSetId,
+                feature_id: featureContext.featureId,
+                part: featureContext.part,
+              },
+            }),
+          },
+        }),
+      )
+    },
+    reply(threadId, commentId, body) {
+      return send(undefined, () =>
+        client.PUT('/threads/{id}/comments/{cid}', {
+          params: { path: { id: threadId, cid: commentId } },
+          body: { body },
+        }),
+      )
+    },
+    deleteComment(commentId) {
+      return sendNoContent(() => client.DELETE('/comments/{cid}', { params: { path: { cid: commentId } } }))
+    },
+  }
+}

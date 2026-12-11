@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProvider, useApi, type Api } from '../../src/api/ApiContext'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 function Probe() {
   const api = useApi()
@@ -10,6 +10,7 @@ function Probe() {
 }
 
 const fake: Api = {
+  comments: fakeComments(),
   accounts: fakeAccounts(),
   catalog: {
     listAssemblies: () => Promise.resolve([]),

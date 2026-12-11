@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { SessionProvider, useSession } from '../../src/account/SessionContext'
 import type { AccountsApi, Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
-import { fakeAccounts } from './fakeApi'
+import { fakeAccounts, fakeComments } from './fakeApi'
 
 export const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-03-05T23:30:00Z' }
 
@@ -37,6 +37,7 @@ export function renderAt(
 ) {
   visited.length = 0
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), ...accounts }),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }

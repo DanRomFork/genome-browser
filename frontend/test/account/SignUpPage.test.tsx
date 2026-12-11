@@ -8,7 +8,7 @@ import SignUpPage from '../../src/account/SignUpPage'
 import type { AccountsApi, Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { ApiFailure } from '../../src/api/errors'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const TOKEN = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U-_'
 const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-12-06T10:00:00Z' }
@@ -37,6 +37,7 @@ function Where() {
 
 function renderPage(accounts: Partial<AccountsApi>, hash = `#invite=${TOKEN}`, history: string[] = []) {
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts(accounts),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }

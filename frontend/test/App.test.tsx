@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest'
 import App from '../src/App'
 import { SessionProvider } from '../src/account/SessionContext'
 import { ApiProvider, type Api } from '../src/api/ApiContext'
-import { fakeAccounts } from './support/fakeApi'
+import { fakeAccounts, fakeComments } from './support/fakeApi'
 
 const fake: Api = {
+  comments: fakeComments(),
   accounts: fakeAccounts(),
   catalog: {
     listAssemblies: () => new Promise(() => undefined),

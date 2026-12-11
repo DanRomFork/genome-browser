@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { SessionProvider, useSession, type SessionControl } from '../../src/account/SessionContext'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-12-06T10:00:00Z' }
 const bob: Me = { email: 'bob@example.org', display_name: 'Bob', created_at: '2026-12-06T10:00:00Z' }
@@ -37,6 +37,7 @@ function Probe() {
 
 function renderSession(getSession: (signal: AbortSignal) => Promise<Me | undefined>) {
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts({ getSession }),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }

@@ -8,7 +8,7 @@ import { SessionProvider, useSession } from '../../src/account/SessionContext'
 import type { AccountsApi, Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { ApiFailure } from '../../src/api/errors'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-12-06T10:00:00Z' }
 
@@ -41,6 +41,7 @@ function renderPage(
   history: string[] = [],
 ) {
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts(accounts),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }

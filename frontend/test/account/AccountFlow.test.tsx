@@ -10,7 +10,7 @@ import { isSignInPath } from '../../src/account/paths'
 import type { AccountsApi, Me } from '../../src/api/accounts'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { ApiFailure } from '../../src/api/errors'
-import { fakeAccounts } from '../support/fakeApi'
+import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 // The real App (menu, notice banner, routes, account and sign-in pages) over a fake accounts API.
 const ann: Me = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-03-05T23:30:00Z' }
@@ -34,6 +34,7 @@ function Probe() {
 function renderApp(path: string | { pathname: string; state?: unknown }, accounts: Partial<AccountsApi> = {}) {
   visited.length = 0
   const api: Api = {
+    comments: fakeComments(),
     accounts: fakeAccounts({ getSession: () => Promise.resolve(ann), ...accounts }),
     catalog: {
       listAssemblies: () => new Promise(() => undefined),
