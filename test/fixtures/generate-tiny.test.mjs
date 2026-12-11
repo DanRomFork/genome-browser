@@ -122,7 +122,18 @@ test('GFF: sequence-region and region lines match lengths', () => {
     assert.equal(regions[0].source, 'RefSeq');
   }
   assert.equal(feats.filter((f) => f.type === 'region' && f.attrs.genome === 'chromosome').length, 2);
-  assert.deepEqual([...new Set(feats.map((f) => f.type))].sort(), ['exon', 'gene', 'mRNA', 'region']);
+  assert.deepEqual([...new Set(feats.map((f) => f.type))].sort(), ['cDNA_match', 'exon', 'gene', 'mRNA', 'region']);
+  // exactly one NCBI-style alignment record: parentless, UUID ID, a Target, spanning the first gene (import.sh drops it)
+  const aln = feats.filter((f) => f.type === 'cDNA_match');
+  assert.equal(aln.length, 1);
+  assert.equal(aln[0].source, 'RefSeq');
+  assert.match(aln[0].attrs.ID, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.ok(aln[0].attrs.Target);
+  assert.equal(aln[0].attrs.Parent, undefined);
+  const firstGene = feats.find((f) => f.type === 'gene');
+  assert.equal(aln[0].seq, firstGene.seq);
+  assert.equal(aln[0].start, firstGene.start);
+  assert.equal(aln[0].end, firstGene.end);
 });
 
 test('GFF: NCBI grouping, genes ascending, parents first, not globally start-sorted', () => {
@@ -199,7 +210,7 @@ test('GFF: edge cases are present', () => {
   assert.equal(a.attrs.ID, 'gene-LOC900001');
   assert.equal(a.attrs.Dbxref, 'GeneID:900001');
   assert.equal(a.attrs.gene_biotype, 'protein_coding');
-  assert.ok(feats.every((f) => f.type === 'region' || f.source === 'Gnomon'));
+  assert.ok(feats.every((f) => f.type === 'region' || f.type === 'cDNA_match' || f.source === 'Gnomon'));
 });
 
 test('assembly report rows match FASTA names and lengths', () => {

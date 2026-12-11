@@ -2,6 +2,7 @@ package genomebrowser.api.catalog
 
 import genomebrowser.api.JBrowseConfigGolden
 import genomebrowser.api.generated.definitions.JBrowseConfig
+import genomebrowser.domain.annotation.AlignmentTypes
 import genomebrowser.domain.catalog.*
 import io.circe.Json
 import io.circe.syntax.*
@@ -85,6 +86,27 @@ class JBrowseConfigBuilderSuite extends FunSuite {
     assertEquals(j.hcursor.downField("text_search_adapters").focus, Some(Json.arr()))
     assertEquals(j.hcursor.downField("default_track_ids").focus, Some(Json.arr()))
     assert(j.hcursor.downField("assembly").succeeded)
+  }
+
+  test("each feature track hides every alignment type through display-level jexlFilters, ANDed") {
+    val j = json(JBrowseConfigBuilder.build(tiny(test1, test2)))
+    val tracks = j.hcursor.downField("tracks").values.toList.flatten
+    assertEquals(tracks.size, 2)
+    tracks.foreach { t =>
+      val trackId = t.hcursor.get[String]("trackId").getOrElse(fail("no trackId"))
+      val displays = t.hcursor.downField("displays").values.toList.flatten
+      assertEquals(displays.size, 1, trackId)
+      val d = displays.head.hcursor
+      assertEquals(d.get[String]("type"), Right("LinearBasicDisplay"))
+      assertEquals(d.get[String]("displayId"), Right(s"$trackId-LinearBasicDisplay"))
+      assertEquals(
+        d.get[List[String]]("jexlFilters"),
+        Right(AlignmentTypes.All.map(ty => s"get(feature,'type')!='$ty'"))
+      )
+      // JBrowse 4.3.0: no `jexl:` prefix in the display slot; filters live on the display, not the track.
+      d.get[List[String]]("jexlFilters").getOrElse(Nil).foreach(f => assert(!f.startsWith("jexl:"), f))
+      assertEquals(t.hcursor.downField("jexlFilters").succeeded, false)
+    }
   }
 
   test("every uri starts with /data/<accession>/") {

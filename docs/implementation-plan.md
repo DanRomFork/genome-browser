@@ -193,13 +193,14 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **F1.1** The frontend loads the browser config from the API.
 - **F1.1d** A small genome switcher (moved forward from F5.1; maintainer, 2026-12-11).
 - **F1.2** Gene search, with an e2e test ("search, then the view lands on the gene"). The URL follows the view (`?assembly=…&loc=ref:start..end`, 1-based like JBrowse's location box).
+- **F1.2c** Hide alignment records (NCBI `cDNA_match`, `match` and kin) from the gene track: filtered in the API's JBrowse config, so existing imports render cleanly with no re-import, and dropped by `import.sh` for future imports. Found in the F1.3 manual check. Existing imports' search index still holds the alignment IDs (UUIDs), so searching one jumps to a region where nothing is drawn; a re-import under a new annotation set clears it.
 - **F1.3** *Culex* searchable at https://localhost *(manual)*.
 
 **Done when:** gene search e2e is green; *Culex* is searchable at https://localhost.
 
 ### F2 Account UI
 
-- **F2.1** Router; sign-up, sign-in and sign-out pages (invite token; CC BY 4.0 terms).
+- **F2.1** Sign-up, sign-in and sign-out pages (invite token; CC BY 4.0 terms). The router already exists (added in F1); F2.1 adds its routes.
 - **F2.2** Reset, change-password and delete-account pages.
 - **F2.3** e2e account flow: invite, sign-up, sign-out, sign-in, delete account.
 

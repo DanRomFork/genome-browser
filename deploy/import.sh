@@ -177,21 +177,24 @@ else
     [ "$want" = "$have" ] || die "NCBI FASTA md5 ($want) differs from the one in $seq_dir ($have)"
   fi
 
-  log "gff: drop region features, sort, bgzip, tabix"
+  log "gff: drop region and alignment features, sort, bgzip, tabix"
   aw="$work/annotations"; mkdir "$aw"
+  # Alignment types: keep in step with AlignmentTypes.scala (backend/domain).
+  skip_types="region cDNA_match EST_match match match_part nucleotide_match protein_match translated_nucleotide_match nucleotide_to_protein_match expressed_sequence_match"
   # One streaming pass: comment lines go to gff.head, features to sort. Features in the order tabix needs follow the headers.
   gzip -dc "$work/dl/${ncbi_dir}_genomic.gff.gz" \
-    | awk -F'\t' -v head="$work/gff.head" '
+    | awk -F'\t' -v head="$work/gff.head" -v skip="$skip_types" '
+        BEGIN { n = split(skip, t, " "); for (i = 1; i <= n; i++) drop[t[i]] = 1 }
         { sub(/\r$/, "") }
         /^##FASTA/ { print "GFF with embedded ##FASTA is not supported" > "/dev/stderr"; rc = 1; exit }
         /^#/ { if ($0 != "###") print > head; next }
         $0 == "" { next }
         NF != 9 { print "GFF line " NR " has " NF " columns, expected 9: " substr($0, 1, 100) > "/dev/stderr"; rc = 1; exit }
-        $3 != "region" { feat++; print }
+        !($3 in drop) { feat++; print }
         END {
           if (rc) exit rc
           close(head)
-          if (!feat) { print "GFF has no feature lines (other than region)" > "/dev/stderr"; exit 1 }
+          if (!feat) { print "GFF has no feature lines (other than region and alignment rows)" > "/dev/stderr"; exit 1 }
         }' \
     | sort -T "$work" -t "$(printf '\t')" -k1,1 -k4,4n -k5,5n > "$work/gff.body" \
     || die "could not process the GFF (see above)"

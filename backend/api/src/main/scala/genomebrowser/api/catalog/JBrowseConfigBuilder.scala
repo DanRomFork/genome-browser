@@ -1,6 +1,7 @@
 package genomebrowser.api.catalog
 
 import genomebrowser.api.generated.definitions.JBrowseConfig
+import genomebrowser.domain.annotation.AlignmentTypes
 import genomebrowser.domain.catalog.{AnnotationSet, Assembly, DataLayout}
 import io.circe.syntax.*
 import io.circe.{Json, JsonObject}
@@ -62,7 +63,15 @@ object JBrowseConfigBuilder {
           "location" -> uri(s"$dir/${DataLayout.AnnotationFiles.Tbi}"),
           "indexType" -> "TBI".asJson
         )
-      )
+      ),
+      // JBrowse 4.3.0 reads jexlFilters only from the display config, without the `jexl:` prefix; the filters are ANDed.
+      "displays" -> List(
+        Json.obj(
+          "type" -> "LinearBasicDisplay".asJson,
+          "displayId" -> s"${DataLayout.trackId(s.id)}-LinearBasicDisplay".asJson,
+          "jexlFilters" -> AlignmentTypes.All.map(t => s"get(feature,'type')!='$t'").asJson
+        )
+      ).asJson
     )
   }
 

@@ -262,6 +262,38 @@ assert_no_acc_dir() { assert_dir_not_exists "$DATA/$ACC"; run ls -A "$DATA/.impo
   assert_no_acc_dir
 }
 
+@test "alignment rows of every type (parentless, multi-row) are dropped and the genes survive" {
+  copy_mirror
+  # The types come from import.sh itself (the line AlignmentTypesDriftSuite also checks against the Scala list).
+  local types script="$IMPORT"
+  [ -f "$script" ] || script="$(command -v "$IMPORT")"
+  types="$(sed -n 's/^ *skip_types="\(.*\)"$/\1/p' "$script")"
+  [ -n "$types" ]
+  edit_gff bash -c 'cat; i=0
+    for t in $1; do
+      i=$((i + 1))
+      printf "NC_000001.1\tRefSeq\t%s\t%d\t%d\t.\t+\t.\tID=aln-%d;Target=XM_1 1 100 +\n" "$t" $((10 * i)) $((10 * i + 99)) "$i"
+      printf "NC_000001.1\tRefSeq\t%s\t%d\t%d\t.\t+\t.\tID=aln-%d;Target=XM_1 101 200 +\n" "$t" $((10 * i + 200)) $((10 * i + 299)) "$i"
+    done' _ "$types"
+  run_import --annotation-release TEST1 $NCBI
+  assert_success
+  run bash -c "zcat '$SET/genes.gff.gz' | grep -v '^#' | cut -f3 | sort -u | tr '\n' ' '"
+  assert_output "exon gene mRNA "
+  run bash -c "zcat '$SET/genes.gff.gz' | grep -c 'aln-'"
+  assert_output 0
+  run tabix "$SET/genes.gff.gz" NC_000002.1:3000-3000
+  assert_line --partial "orxD"
+}
+
+@test "a GFF with only region and alignment rows fails with the no-feature-lines error" {
+  copy_mirror
+  edit_gff awk -F'\t' '/^#/ || $3 == "region" || $3 == "cDNA_match"'
+  run_import --annotation-release TEST1 $NCBI
+  assert_failure 1
+  assert_output --partial "no feature lines"
+  assert_no_acc_dir
+}
+
 @test "a data line without 9 columns fails and names the line" {
   copy_mirror
   edit_gff bash -c 'cat; printf "BADLINE\tonly\tthree\n"'

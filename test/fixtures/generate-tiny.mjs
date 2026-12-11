@@ -77,6 +77,11 @@ export function gffText() {
     out += line(s.name, 'RefSeq', 'region', 1, s.length, '+', attrs.join(';'));
     const genes = GENES.filter((g) => g.seq === s.name).sort((x, y) => x.start - y.start);
     for (const g of genes) {
+      if (g === GENES[0]) {
+        // NCBI alignment record: no Parent, UUID ID, Target. import.sh must drop it (see AlignmentTypes.scala).
+        out += line(g.seq, 'RefSeq', 'cDNA_match', g.start, g.end, g.strand,
+          `ID=6f1c2a3e-8b7d-4e5f-9a10-2c3d4e5f6a7b;Target=${g.mrnas[0].acc} 1 ${g.end - g.start + 1} +;pct_identity_gap=100`);
+      }
       out += line(g.seq, 'Gnomon', 'gene', g.start, g.end, g.strand,
         `ID=gene-${g.id};Name=${g.name};gene=${g.name};Dbxref=GeneID:${g.geneId};gene_biotype=protein_coding`);
       for (const m of g.mrnas) {

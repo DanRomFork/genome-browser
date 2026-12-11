@@ -22,7 +22,7 @@ final class AnnotationIndex private (genesById: Map[String, GeneFeature], hostsB
 
 object AnnotationIndex {
 
-  private val Skipped = Set("CDS", "cDNA_match", "match", "match_part", "region")
+  private val Skipped = AlignmentTypes.Set + "CDS" + "region"
   private val MaxDepth = 32
 
   private final case class Rec(
@@ -41,10 +41,10 @@ object AnnotationIndex {
     def gene: GeneFeature = GeneFeature(id, featureType, sequence, span, strand, geneName, geneDbId)
   }
 
-  /** One pass over the lines (blank, comment and directive lines included). Skips CDS, cDNA_match, match, match_part
-    * and region rows. Exons are grouped under each `Parent` (comma-split), whatever the row order. A non-exon `ID` seen
-    * on more than one row (a multi-line feature) is dropped. Stops at `##FASTA`. Returns the first malformed data line
-    * as a `Left`.
+  /** One pass over the lines (blank, comment and directive lines included). Skips CDS, region and alignment rows
+    * (`AlignmentTypes`). Exons are grouped under each `Parent` (comma-split), whatever the row order. A non-exon `ID`
+    * seen on more than one row (a multi-line feature) is dropped. Stops at `##FASTA`. Returns the first malformed data
+    * line as a `Left`.
     */
   def build(lines: IterableOnce[String]): Either[GffError, AnnotationIndex] = {
     val recs = mutable.HashMap.empty[String, Rec]

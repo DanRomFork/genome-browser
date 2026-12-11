@@ -119,6 +119,39 @@ class AnnotationIndexSuite extends FunSuite {
     assertEquals(host(index, "t").exons.size, 2)
   }
 
+  test("the tiny fixture's cDNA_match record (UUID ID, no Parent) is not a gene or a host") {
+    val uuid = "6f1c2a3e-8b7d-4e5f-9a10-2c3d4e5f6a7b"
+    assertEquals(tinyIndex.gene(uuid), None)
+    assertEquals(tinyIndex.host(uuid), None)
+    assertEquals(tinyIndex.geneCount, 4)
+  }
+
+  test("every alignment type is skipped: parentless, multi-row and with a Parent") {
+    AlignmentTypes.All.foreach { t =>
+      val index = build(
+        gff("s", "gene", 1, 1000, "+", "ID=g"),
+        gff("s", "mRNA", 1, 1000, "+", "ID=t;Parent=g"),
+        gff("s", "exon", 1, 1000, "+", "ID=e;Parent=t"),
+        gff("s", t, 1, 100, "+", s"ID=single-$t"),
+        gff("s", t, 200, 300, "+", s"ID=multi-$t"),
+        gff("s", t, 400, 500, "+", s"ID=multi-$t"),
+        gff("s", t, 600, 700, "+", s"ID=child-$t;Parent=g")
+      )
+      assertEquals(index.geneCount, 1, t)
+      assertEquals(index.hostCount, 1, t)
+      List(s"single-$t", s"multi-$t", s"child-$t").foreach { id =>
+        assertEquals(index.gene(id), None, id)
+        assertEquals(index.host(id), None, id)
+      }
+    }
+  }
+
+  test("AlignmentTypes lists nine distinct types") {
+    assertEquals(AlignmentTypes.All.size, 9)
+    assertEquals(AlignmentTypes.Set, AlignmentTypes.All.toSet)
+    assertEquals(AlignmentTypes.Set.size, 9)
+  }
+
   test("CDS, cDNA_match, match, match_part and region rows are ignored") {
     val index = build(
       gff("s", "gene", 1, 100, "+", "ID=g"),
