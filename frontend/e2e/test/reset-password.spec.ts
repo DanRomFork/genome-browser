@@ -1,8 +1,8 @@
 import { expect, test } from '../support/fixtures.ts'
 import { createInvite, createResetLink } from '../support/invites.ts'
 
-// Login budget: nginx allows 10 logins a minute per IP (burst 10), failed ones included. Form logins per browser
-// project: smoke 1 + account-menu 1 + signin 2 + reset-password 1 = 5. Sign-up and reset are not /login calls.
+// Login budget: see account-flow.spec.ts (7 form logins per browser project). This spec makes none: signing in with a
+// reset password is covered there. Sign-up and reset are not /login calls.
 const unique = () => `${String(Date.now())}${Math.random().toString(36).slice(2, 8)}`
 const OLD = 'the first e2e passphrase'
 const NEW = 'a brand new e2e passphrase'
@@ -11,7 +11,7 @@ test.describe('reset password', () => {
   // Minting an invite and a reset link each runs `docker compose run cli`.
   test.setTimeout(120_000)
 
-  test('a reset link sets a new password, lands on /signin signed out, the new password works, the link is single use', async ({
+  test('a reset link sets a new password, lands on /signin signed out with a notice, and is single use', async ({
     page,
   }) => {
     // A user of this spec's own, so the seeded alice and bob keep their sessions and passwords.
@@ -35,12 +35,6 @@ test.describe('reset password', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Your password has been changed' })).toBeVisible()
     // The reset ended this browser's session.
     await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Sign in' })).toBeVisible()
-
-    // The new password signs in (one form login).
-    await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password', { exact: true }).fill(NEW)
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('navigation', { name: 'Account' })).toContainText('Reset Person')
 
     // The same link again: the 400 message, and nothing changes.
     await page.goto(`/reset-password#token=${token}`)

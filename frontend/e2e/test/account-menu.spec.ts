@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures.ts'
+import { createInvite } from '../support/invites.ts'
 
 const HOME_LOC = '/?assembly=GCF_000000001.1&loc=NC_000001.1%3A1..5000'
 
@@ -39,23 +40,21 @@ test.describe('account menu', () => {
     await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
   })
 
-  // Signing out ends the session on the server, so this test makes its own session with one login. Using a seeded
-  // session would sign alice or bob out for every spec that runs after this one.
-  test('Sign out returns to Sign in on the same URL, and a reload stays signed out', async ({ page, users }) => {
-    await page.goto('/')
-    // From the page, so the browser sends its real Origin header (as the smoke spec does).
-    const status = await page.evaluate(async (user) => {
-      const response = await fetch('/api/v1/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: user.email, password: user.password }),
-      })
-      return response.status
-    }, users.bob)
-    expect(status).toBe(200)
+  // Signing out ends the session on the server, so this test makes its own user by sign-up (a session, not a /login
+  // call: see account-flow.spec.ts for the login budget). A seeded session would be signed out for every later spec.
+  test('Sign out returns to Sign in on the same URL, and a reload stays signed out', async ({ page }) => {
+    test.setTimeout(90_000)
+    const email = `menu-${String(Date.now())}${Math.random().toString(36).slice(2, 8)}@e2e.test`
+    await page.goto(`/signup#invite=${createInvite(email)}`)
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Display name').fill('Menu Person')
+    await page.getByLabel('Password', { exact: true }).fill('a long e2e passphrase')
+    await page.getByRole('checkbox', { name: /I accept the/ }).check()
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await expect(page.getByRole('navigation', { name: 'Account' })).toContainText('Menu Person')
     await page.goto(HOME_LOC)
     const nav = page.getByRole('navigation', { name: 'Account' })
-    await expect(nav).toContainText(users.bob.display_name)
+    await expect(nav).toContainText('Menu Person')
     await nav.getByRole('button', { name: 'Sign out' }).click()
     await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible()
     await expect(nav.getByRole('button')).toHaveCount(0)

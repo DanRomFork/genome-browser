@@ -32,7 +32,7 @@ Dependency rule: `domain` ← `db` ← `api`, `cli`. `domain` has no runtime dep
 - Warnings are fatal (sbt-tpolecat). Generated code under `src_managed` is exempt via `-Wconf` in `build.sbt`; don't add other exemptions.
 - Frontend unit tests live in `frontend/test/`, not beside the source. Generated `src/api/schema.d.ts` is excluded from ESLint and Prettier.
 - In the app (`frontend/src/`), only `genome/jbrowse.ts` imports JBrowse (the test-only `probe/` has its own); the rest uses its typed helpers, and JBrowse internals (ids, casts) stay in that module and the e2e page object. Routing is `react-router` declarative mode only (no data routers).
-- Browser tests live in `frontend/e2e/test/`, import `test` and `expect` from `../support/fixtures.ts`, fail on any CSP violation, and sign in with the `signedIn` fixture rather than the login form (nginx's login limit is shared by all tests).
+- Browser tests live in `frontend/e2e/test/`, import `test` and `expect` from `../support/fixtures.ts`, fail on any CSP violation, and sign in with the `signedIn` fixture rather than the login form (nginx's login limit, 10 a minute with a burst of 10, is shared by all tests). The specs that test the form itself (`signin`, `account-flow`, and `smoke`) are the exceptions; each states its form logins, and the total per browser project stays at 7 or fewer. Invite and reset links come from the real CLI (`e2e/support/invites.ts`), never a test-only API path.
 - Scala 2.13 rather than 3, because guardrail only generates 2.13 code and mixing 2.13 and Scala 3 builds of http4s and circe clashes (D24).
 
 ## Commands

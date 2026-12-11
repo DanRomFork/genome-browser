@@ -18,6 +18,9 @@ services:
       - e2e-data:/srv/data:ro
       - ../frontend/dist-probe:/usr/share/nginx/html/__probe:ro
   cli:
+    environment:
+      # Links printed by `invite create` and `reset-link create` point at this stack, so e2e can open them as printed.
+      SITE_URL: https://localhost:${E2E_WEB_PORT:-8443}
     volumes: [e2e-data:/data, ../test/fixtures/tiny:/fixtures:ro]
 
 volumes:

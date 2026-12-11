@@ -3,10 +3,9 @@ import { expect, test } from '../support/fixtures.ts'
 import { createInvite } from '../support/invites.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
-// Login budget: nginx allows 10 logins a minute per IP (burst 10), failed ones included. Form logins per browser
-// project: smoke 1 + account-menu 1 + signin 2 + reset-password 1 + this spec 1 (the deleted account) = 6. The wrong
-// current password below is a change-password call, not /login, but counts toward that account's own 5-per-15-minutes
-// limit, so each test keeps to one wrong attempt on its own fresh user.
+// Login budget: see account-flow.spec.ts (7 form logins per browser project). This spec makes none. The wrong current
+// password below is a change-password call, not /login, but counts toward that account's own 5-per-15-minutes limit, so
+// the test keeps to one wrong attempt on its own fresh user.
 const unique = () => `${String(Date.now())}${Math.random().toString(36).slice(2, 8)}`
 const PASSWORD = 'the first e2e passphrase'
 const CHANGED = 'a changed e2e passphrase'
@@ -61,10 +60,8 @@ test.describe('account page', () => {
     await expect(page.getByRole('navigation', { name: 'Account' })).toContainText('Account Person')
   })
 
-  test('deleting the account lands on / with a notice that stays, signed out; the credentials no longer work', async ({
-    page,
-  }) => {
-    const { email } = await signUp(page, 'Doomed Person')
+  test('deleting the account lands on / with a notice that stays, signed out', async ({ page }) => {
+    await signUp(page, 'Doomed Person')
     await page.goto('/account')
     const form = page.locator('section', { has: page.getByRole('heading', { name: 'Delete account' }) })
     await expect(form).toContainText('shown as written by "deleted user"')
@@ -89,12 +86,5 @@ test.describe('account page', () => {
     await page.reload()
     await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Sign in' })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'Your account has been deleted.' })).toHaveCount(0)
-
-    // The deleted account's credentials fail (the one form login of this spec).
-    await page.goto('/signin')
-    await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
   })
 })
