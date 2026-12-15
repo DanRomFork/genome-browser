@@ -4,18 +4,28 @@ import type { Assembly, JBrowseConfig } from '../api/catalog'
 import type { CommentsApi } from '../api/comments'
 import type { CommentsBridge } from '../comments/bridge'
 import { CommentsPanel } from '../comments/CommentsPanel'
+import { MarkerHover } from '../comments/MarkerPreview'
 import { markerFeatures, SummaryCache } from '../comments/markers'
 import { createCommentsPlugin } from './commentsPlugin'
 import { debounceLocation, type LocationDebouncer } from './debounceLocation'
-import { LinearGenomeView, navigateTo, releaseAdapters, useViewState, visibleLocation, type ViewState } from './jbrowse'
+import {
+  isInTrack,
+  LinearGenomeView,
+  navigateTo,
+  releaseAdapters,
+  useViewState,
+  visibleLocation,
+  type ViewState,
+} from './jbrowse'
 import { parseLocation, type Region } from './location'
-import { viewOptions } from './viewOptions'
+import { COMMENTS_TRACK_ID, viewOptions } from './viewOptions'
 
 function commentsBridge(
   assembly: Assembly,
   comments: CommentsApi,
   summaries: SummaryCache,
   openThread: (id: string) => void,
+  hover: (id: string | undefined) => void,
 ): CommentsBridge {
   return {
     sequenceNames: () => assembly.sequences.map((s) => s.name),
@@ -26,7 +36,7 @@ function commentsBridge(
     },
     // The panel (F3.3a) and the create flows (F3.4 onwards) fill in the rest.
     openThread,
-    hover: () => undefined,
+    hover,
     startDraft: () => undefined,
     annotationSetOfTrack: () => undefined,
     contextPoint: () => undefined,
@@ -71,10 +81,20 @@ export default function GenomeView({
   // The settled visible region: fed by the same debounce as the URL, and the key of the panel's in-view list.
   const [region, setRegion] = useState(initialLocation)
   const [summaries] = useState(() => new SummaryCache())
+  // The hovered thread (from JBrowse, through the bridge). MarkerHover follows the pointer, so moves don't re-render
+  // the view.
+  const [hovered, setHovered] = useState<string | undefined>()
+  const hover = useCallback((id: string | undefined) => {
+    setHovered(id)
+  }, [])
+  const clearHover = useCallback(() => {
+    setHovered(undefined)
+  }, [])
+  const workspace = useRef<HTMLDivElement>(null)
   // JBrowse builds plugins once, so the plugin reads the current bridge through setBridge.
   const [commentsPlugin] = useState(() => {
     const created = createCommentsPlugin()
-    created.setBridge(commentsBridge(assembly, comments, summaries, openThread))
+    created.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover))
     return created
   })
 
@@ -111,7 +131,7 @@ export default function GenomeView({
   })
   // The bridge is set in a layout effect (before any child effect can start a request) and again at creation.
   useLayoutEffect(() => {
-    commentsPlugin.setBridge(commentsBridge(assembly, comments, summaries, openThread))
+    commentsPlugin.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover))
   })
   // JBrowse never frees adapters: drop the bridge and the cached adapters, which keep this whole view state alive.
   useEffect(
@@ -121,9 +141,22 @@ export default function GenomeView({
     },
     [commentsPlugin, viewState],
   )
+  const inCommentsTrack = useCallback(
+    (target: EventTarget | null) => isInTrack(target, viewState, COMMENTS_TRACK_ID),
+    [viewState],
+  )
   return (
-    <div className="workspace">
+    <div className="workspace" ref={workspace}>
       <LinearGenomeView viewState={viewState} />
+      {hovered !== undefined && (
+        <MarkerHover
+          key={hovered}
+          area={workspace}
+          summary={summaries.get(hovered)}
+          inTrack={inCommentsTrack}
+          onLeave={clearHover}
+        />
+      )}
       <CommentsPanel
         threadId={thread}
         accession={assembly.accession}

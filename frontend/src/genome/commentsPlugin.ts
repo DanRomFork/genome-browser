@@ -7,7 +7,7 @@ import { SimpleFeature, getContainingTrack, getContainingView, type Feature, typ
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { CommentsBridge } from '../comments/bridge'
-import { markerCountText } from '../comments/markers'
+import { markerCountText, parseMarkerId } from '../comments/markers'
 import { COMMENTS_ADAPTER_TYPE, COMMENTS_TRACK_ID } from './viewOptions'
 
 const configSchema = ConfigurationSchema(
@@ -21,6 +21,7 @@ interface DisplayModel {
   contextMenuItems(): MenuItem[]
   trackMenuItems(): MenuItem[]
   contextMenuFeature: Feature | undefined
+  setFeatureIdUnderMouse(id?: string): void
 }
 
 interface ViewModel {
@@ -117,8 +118,16 @@ export function createCommentsPlugin(): {
             const superSelect = self.selectFeature.bind(self)
             const superMenu = self.contextMenuItems.bind(self)
             const superTrackMenu = self.trackMenuItems.bind(self)
+            const superHover = self.setFeatureIdUnderMouse.bind(self)
             return {
               actions: {
+                // Only the thread id leaves for React; bins and "pointer left" both mean no preview.
+                setFeatureIdUnderMouse(id?: string) {
+                  superHover(id)
+                  if (!isMarkerTrack(self)) return
+                  const parsed = id === undefined ? undefined : parseMarkerId(id)
+                  getBridge()?.hover(parsed?.kind === 'thread' ? parsed.threadId : undefined)
+                },
                 selectFeature(feature: Feature) {
                   if (isMarkerTrack(self)) openMarker(self, feature, getBridge())
                   else superSelect(feature)

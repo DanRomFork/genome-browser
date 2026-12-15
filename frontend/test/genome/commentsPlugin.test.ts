@@ -78,6 +78,7 @@ interface Harness {
   actions: { name: string; path: string }[]
   ready: () => Promise<void>
   getMarkers: ReturnType<typeof vi.fn>
+  hover: ReturnType<typeof vi.fn>
   cache: SummaryCache
   setBridge: (b: CommentsBridge | undefined) => void
   rpc: (refName: string, start?: number, end?: number) => Promise<any>
@@ -87,6 +88,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
   const { plugin, setBridge } = createCommentsPlugin()
   const opened: string[] = []
   const cache = new SummaryCache()
+  const hover = vi.fn<(id: string | undefined) => void>()
   const getMarkers = vi.fn((...args: [string, string, number, number]) =>
     Promise.resolve(typeof answer === 'function' ? answer(args[1]) : answer),
   )
@@ -98,7 +100,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
       return markerFeatures(result, region)
     },
     openThread: (id) => opened.push(id),
-    hover: () => undefined,
+    hover,
     startDraft: () => undefined,
     annotationSetOfTrack: () => undefined,
     contextPoint: () => undefined,
@@ -129,6 +131,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
       })
     },
     getMarkers,
+    hover,
     cache,
     setBridge,
     rpc: async (refName, start = 0, end = 1000) => {
@@ -364,6 +367,56 @@ describe('selecting a marker', () => {
     h.genesDisplay.selectFeature(feature)
     expect(h.opened).toEqual([])
     expect(h.state.session.selection).toBeDefined()
+  })
+})
+
+describe('hovering a marker', () => {
+  const id = summary(4).id
+
+  it('a thread id reports the thread to the bridge, and JBrowse still records the feature under the mouse', () => {
+    const h = harness()
+    h.display.setFeatureIdUnderMouse(`thread:${id}`)
+    expect(h.hover).toHaveBeenCalledTimes(1)
+    expect(h.hover).toHaveBeenCalledWith(id)
+    expect(h.display.featureIdUnderMouse).toBe(`thread:${id}`)
+  })
+
+  it('a bin id reports no thread', () => {
+    const h = harness()
+    h.display.setFeatureIdUnderMouse('bin:ctgA:1000:2000')
+    expect(h.hover).toHaveBeenCalledWith(undefined)
+    expect(h.display.featureIdUnderMouse).toBe('bin:ctgA:1000:2000')
+  })
+
+  it('the pointer leaving (undefined) reports no thread', () => {
+    const h = harness()
+    h.display.setFeatureIdUnderMouse(`thread:${id}`)
+    h.display.setFeatureIdUnderMouse(undefined)
+    expect(h.hover.mock.calls).toEqual([[id], [undefined]])
+    expect(h.display.featureIdUnderMouse).toBeUndefined()
+  })
+
+  it('an unparseable id reports no thread', () => {
+    const h = harness()
+    h.display.setFeatureIdUnderMouse('something-else')
+    expect(h.hover).toHaveBeenCalledWith(undefined)
+  })
+
+  it('the annotation track does not call the bridge, but keeps JBrowse behaviour', () => {
+    const h = harness()
+    h.genesDisplay.setFeatureIdUnderMouse('g1')
+    h.genesDisplay.setFeatureIdUnderMouse(`thread:${id}`)
+    h.genesDisplay.setFeatureIdUnderMouse(undefined)
+    expect(h.hover).not.toHaveBeenCalled()
+    expect(h.genesDisplay.featureIdUnderMouse).toBeUndefined()
+  })
+
+  it('with no bridge, hovering does not throw', () => {
+    const h = harness()
+    h.setBridge(undefined)
+    expect(() => {
+      h.display.setFeatureIdUnderMouse(`thread:${id}`)
+    }).not.toThrow()
   })
 })
 

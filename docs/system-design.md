@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.41 · 2026-12-15 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.42 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.42:**
+- F3.9: hovering a thread marker shows a preview next to the pointer (feature label, preview, author, count) as plain text, from the app's own summary cache; JBrowse passes only the marker's id (D39). The preview hides when the pointer moves off the comments track (JBrowse does not always report leaving a marker), leaves the view, or the wheel moves the view. It is a visual aid only; the in-view list is the keyboard and screen-reader path.
 
 **Changes in v0.41:**
 - F3.7: the permalink `/t/{id}` loads the thread and replaces itself with `/?assembly=…&loc=…&thread=…`, so Back skips it (routes in §4.4).

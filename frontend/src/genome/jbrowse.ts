@@ -76,3 +76,14 @@ export function navigateTo(state: ViewState, region: { refName: string; start: n
     // an unloaded assembly or an unknown reference name: the click does nothing
   }
 }
+
+/**
+ * Whether a DOM node is inside the drawn area of the track `trackId` of this state's view (JBrowse 4.3.0 marks each
+ * track's container with `data-testid="trackRenderingContainer-<viewId>-<trackId>"`).
+ */
+export function isInTrack(target: EventTarget | null, state: ViewState, trackId: string): boolean {
+  const viewId = (state as { session?: { view?: { id?: string } } }).session?.view?.id
+  if (viewId === undefined || !(target instanceof Element)) return false
+  const container = target.closest('[data-testid^="trackRenderingContainer-"]')
+  return container?.getAttribute('data-testid') === `trackRenderingContainer-${viewId}-${trackId}`
+}
