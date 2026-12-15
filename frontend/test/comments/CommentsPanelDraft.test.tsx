@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionProvider } from '../../src/account/SessionContext'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import { CommentsPanel } from '../../src/comments/CommentsPanel'
-import { CommentsProvider, useComments } from '../../src/comments/CommentsContext'
+import { useComments } from '../../src/comments/CommentsContext'
 import { keep } from '../../src/comments/draftStore'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
+import { TestCommentsProvider } from '../support/commentsProvider'
 
 const ACC = 'GCF_000000001.1'
 const T1 = '11111111-1111-4111-8111-111111111111'
@@ -39,7 +40,7 @@ function renderPanel(threadId: string | undefined, getThread = vi.fn(() => new P
     <ApiProvider api={api}>
       <SessionProvider>
         <MemoryRouter>
-          <CommentsProvider accession={ACC}>
+          <TestCommentsProvider accession={ACC}>
             <Starter />
             <CommentsPanel
               threadId={threadId}
@@ -51,7 +52,7 @@ function renderPanel(threadId: string | undefined, getThread = vi.fn(() => new P
               onClose={onClose}
               onShow={() => undefined}
             />
-          </CommentsProvider>
+          </TestCommentsProvider>
         </MemoryRouter>
       </SessionProvider>
     </ApiProvider>,

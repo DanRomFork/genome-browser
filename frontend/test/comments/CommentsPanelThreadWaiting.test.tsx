@@ -7,8 +7,9 @@ import { SessionProvider } from '../../src/account/SessionContext'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Thread } from '../../src/api/comments'
 import { CommentsPanel } from '../../src/comments/CommentsPanel'
-import { CommentsProvider, useComments } from '../../src/comments/CommentsContext'
+import { useComments } from '../../src/comments/CommentsContext'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
+import { TestCommentsProvider } from '../support/commentsProvider'
 
 const ACC = 'GCF_000000001.1'
 const T1 = '11111111-1111-4111-8111-111111111111'
@@ -64,7 +65,7 @@ function renderPanel(threadId: string | undefined, getSession: () => Promise<typ
     <ApiProvider api={api}>
       <SessionProvider>
         <MemoryRouter>
-          <CommentsProvider accession={ACC}>
+          <TestCommentsProvider accession={ACC}>
             <Starter />
             <CommentsPanel
               threadId={threadId}
@@ -76,7 +77,7 @@ function renderPanel(threadId: string | undefined, getSession: () => Promise<typ
               onClose={() => undefined}
               onShow={() => undefined}
             />
-          </CommentsProvider>
+          </TestCommentsProvider>
         </MemoryRouter>
       </SessionProvider>
     </ApiProvider>,

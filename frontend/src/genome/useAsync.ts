@@ -4,6 +4,7 @@ export type AsyncState<T> = { status: 'loading' } | { status: 'ok'; value: T } |
 
 interface Settled<T> {
   run: unknown
+  key: unknown
   attempt: number
   state: AsyncState<T>
 }
@@ -11,8 +12,12 @@ interface Settled<T> {
 /**
  * Runs `run` on mount and whenever its identity changes (wrap it in useCallback) or `retry` is called.
  * The previous call is aborted; an aborted call never updates the state.
+ * `key` is an extra trigger: when it changes the call is made again, although `run` is the same.
  */
-export function useAsync<T>(run: (signal: AbortSignal) => Promise<T>): AsyncState<T> & { retry: () => void } {
+export function useAsync<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  key: unknown = 0,
+): AsyncState<T> & { retry: () => void } {
   const [attempt, setAttempt] = useState(0)
   const [settled, setSettled] = useState<Settled<T>>()
 
@@ -21,21 +26,24 @@ export function useAsync<T>(run: (signal: AbortSignal) => Promise<T>): AsyncStat
     const { signal } = controller
     run(signal).then(
       (value) => {
-        if (!signal.aborted) setSettled({ run, attempt, state: { status: 'ok', value } })
+        if (!signal.aborted) setSettled({ run, key, attempt, state: { status: 'ok', value } })
       },
       (error: unknown) => {
-        if (!signal.aborted) setSettled({ run, attempt, state: { status: 'error', error } })
+        if (!signal.aborted) setSettled({ run, key, attempt, state: { status: 'error', error } })
       },
     )
     return () => {
       controller.abort()
     }
-  }, [run, attempt])
+  }, [run, key, attempt])
 
   const retry = useCallback(() => {
     setAttempt((n) => n + 1)
   }, [])
 
-  const current = settled?.run === run && settled.attempt === attempt ? settled.state : { status: 'loading' as const }
+  const current =
+    settled?.run === run && settled.key === key && settled.attempt === attempt
+      ? settled.state
+      : { status: 'loading' as const }
   return { ...current, retry }
 }

@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { CommentsApi, Markers } from '../../src/api/comments'
+import { useComments } from '../../src/comments/CommentsContext'
 import { useMarkersInView } from '../../src/comments/useMarkersInView'
 import type { Region } from '../../src/genome/location'
+import { TestCommentsProvider } from '../support/commentsProvider'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const ASSEMBLY = 'GCF_000000001.1'
@@ -26,11 +28,18 @@ function setup(getMarkers: CommentsApi['getMarkers']) {
     accounts: fakeAccounts(),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }
-  const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>
-  return renderHook(({ region }: { region: Region }) => useMarkersInView(ASSEMBLY, region), {
-    wrapper,
-    initialProps: { region: A },
-  })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ApiProvider api={api}>
+      <TestCommentsProvider accession={ASSEMBLY}>{children}</TestCommentsProvider>
+    </ApiProvider>
+  )
+  return renderHook(
+    ({ region }: { region: Region }) => ({ ...useMarkersInView(ASSEMBLY, region), refresh: useComments().refresh }),
+    {
+      wrapper,
+      initialProps: { region: A },
+    },
+  )
 }
 
 const none: Markers = { threads: [], bins: [] }
@@ -120,5 +129,41 @@ describe('useMarkersInView', () => {
     })
     expect(result.current.status).toBe('ok')
     expect(result.current.previous).toBe(none)
+  })
+
+  it('refresh() (after a write) makes one more request for the same region, and the new answer replaces the old', async () => {
+    const answers: Markers[] = [none, { threads: [], bins: [{ start: 0, end: 10, count: 2 }] }]
+    let calls = 0
+    const getMarkers = vi.fn<CommentsApi['getMarkers']>(() => Promise.resolve(answers[calls++] ?? none))
+    const { result } = setup(getMarkers)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getMarkers).toHaveBeenCalledTimes(1)
+    act(() => {
+      result.current.refresh()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getMarkers).toHaveBeenCalledTimes(2)
+    const [asm, seq, start, end] = getMarkers.mock.calls[1] ?? []
+    expect([asm, seq, start, end]).toEqual([ASSEMBLY, 'NC_000001.1', 0, 1000])
+    expect(result.current.status).toBe('ok')
+    expect(result.current.previous).toBe(answers[1])
+  })
+
+  it('a refresh while a request is pending aborts it', () => {
+    const signals: (AbortSignal | undefined)[] = []
+    const getMarkers = vi.fn<CommentsApi['getMarkers']>((_a, _s, _st, _e, signal) => {
+      signals.push(signal)
+      return new Promise<Markers>(() => undefined)
+    })
+    const { result } = setup(getMarkers)
+    act(() => {
+      result.current.refresh()
+    })
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
   })
 })

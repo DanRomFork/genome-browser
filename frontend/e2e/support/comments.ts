@@ -56,7 +56,8 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  * Writes are limited to 20 new comments an hour per user (CommentPolicy.NewCommentLimit). A whole run, all three
  * browsers included, shares one stack, so a spec creates its threads once in `beforeAll` and says which user it uses:
  * markers.spec uses alice (1 comment per browser), comments-panel.spec uses bob (3 per browser), permalink.spec uses
- * alice (1 per browser), marker-preview.spec uses alice (1 per browser).
+ * alice (1 per browser), marker-preview.spec uses alice (1 per browser), comments-create.spec uses alice (up to 2 per
+ * browser: the rubber-band test and the in-view list test). Alice is at 5 per browser, 15 of 20 for a three-browser run.
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }

@@ -10,10 +10,11 @@ import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { CommentsApi, Thread } from '../../src/api/comments'
 import { ApiFailure } from '../../src/api/errors'
 import type { DraftTarget } from '../../src/comments/bridge'
-import { CommentsProvider, useComments } from '../../src/comments/CommentsContext'
+import { useComments } from '../../src/comments/CommentsContext'
 import { keep, take, type Draft } from '../../src/comments/draftStore'
 import { NewThreadForm } from '../../src/comments/NewThreadForm'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
+import { TestCommentsProvider } from '../support/commentsProvider'
 
 const ACC = 'GCF_000000001.1'
 const KEY = 'gb.comment-draft'
@@ -131,9 +132,9 @@ function setup(options: Options = {}) {
             <Route
               path="/"
               element={
-                <CommentsProvider accession={ACC}>
+                <TestCommentsProvider accession={ACC}>
                   <Host onOpenThread={onOpenThread} />
-                </CommentsProvider>
+                </TestCommentsProvider>
               }
             />
             <Route path="/signin" element={<SignInPage />} />

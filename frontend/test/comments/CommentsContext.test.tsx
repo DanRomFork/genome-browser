@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DraftTarget } from '../../src/comments/bridge'
 import { CommentsProvider, useComments, type CommentsControl } from '../../src/comments/CommentsContext'
 import { keep, take } from '../../src/comments/draftStore'
+import { SummaryCache } from '../../src/comments/markers'
+import { fakeViewState } from '../support/commentsProvider'
 
 const ACC = 'GCF_000000001.1'
 const A: DraftTarget = { kind: 'range', region: { refName: 'NC_000001.1', start: 1, end: 5 } }
@@ -28,9 +30,13 @@ function Probe() {
   return null
 }
 
+const summaries = new SummaryCache()
+const reload = vi.fn()
+const viewState = fakeViewState(reload)
+
 function mount(accession = ACC, strict = false) {
   const tree = (
-    <CommentsProvider accession={accession}>
+    <CommentsProvider accession={accession} viewState={viewState} summaries={summaries}>
       <Probe />
     </CommentsProvider>
   )
@@ -39,6 +45,8 @@ function mount(accession = ACC, strict = false) {
 
 beforeEach(() => {
   counter = 0
+  reload.mockClear()
+  summaries.clear()
   sessionStorage.clear()
   vi.spyOn(crypto, 'randomUUID').mockImplementation(() => uuid(++counter))
 })
@@ -242,10 +250,124 @@ describe('CommentsProvider', () => {
 
   it('renders its children', () => {
     render(
-      <CommentsProvider accession={ACC}>
+      <CommentsProvider accession={ACC} viewState={viewState} summaries={summaries}>
         <p>child</p>
       </CommentsProvider>,
     )
     expect(screen.getByText('child')).toBeTruthy()
+  })
+
+  describe('refresh', () => {
+    const entry = {
+      id: '00000000-0000-4000-8000-000000000001',
+      sequence: 'NC_000001.1',
+      start: 1,
+      end: 2,
+      comment_count: 1,
+      created_at: '2026-12-01T10:00:00Z',
+      last_activity_at: '2026-12-01T10:00:00Z',
+      preview: 'p',
+      author: { display_name: 'A', deleted: false },
+    }
+
+    it('starts both versions at 0', () => {
+      mount()
+      expect(current().markersVersion).toBe(0)
+      expect(current().threadVersion).toBe(0)
+    })
+
+    it('forgets the cached previews, reloads the comments track once, and bumps both versions', () => {
+      mount()
+      summaries.set(entry)
+      expect(summaries.size).toBe(1)
+      act(() => {
+        current().refresh()
+      })
+      expect(summaries.size).toBe(0)
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(current().markersVersion).toBe(1)
+      expect(current().threadVersion).toBe(1)
+      act(() => {
+        current().refresh()
+      })
+      expect(reload).toHaveBeenCalledTimes(2)
+      expect(current().markersVersion).toBe(2)
+      expect(current().threadVersion).toBe(2)
+    })
+
+    it('reloads only the comments track, not other tracks', () => {
+      const other = vi.fn()
+      const state = {
+        session: {
+          view: {
+            tracks: [
+              { configuration: { trackId: 'genes' }, displays: [{ reload: other }] },
+              { configuration: { trackId: 'comments' }, displays: [{ reload }] },
+            ],
+          },
+        },
+      }
+      render(
+        <CommentsProvider accession={ACC} viewState={state} summaries={summaries}>
+          <Probe />
+        </CommentsProvider>,
+      )
+      act(() => {
+        current().refresh()
+      })
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(other).not.toHaveBeenCalled()
+    })
+
+    it('leaves the draft alone', () => {
+      mount()
+      act(() => {
+        current().startDraft(A)
+        current().updateDraft({ body: 'typing' })
+      })
+      act(() => {
+        current().refresh()
+      })
+      expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'typing' })
+    })
+
+    it('after the provider unmounted: the cache is cleared, but no track reload and no throw', () => {
+      const tree = render(
+        <CommentsProvider accession={ACC} viewState={viewState} summaries={summaries}>
+          <Probe />
+        </CommentsProvider>,
+      )
+      const late = current().refresh
+      summaries.set(entry)
+      tree.unmount()
+      expect(() => {
+        late()
+      }).not.toThrow()
+      expect(summaries.size).toBe(0)
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('under StrictMode a mounted provider still reloads', () => {
+      mount(ACC, true)
+      act(() => {
+        current().refresh()
+      })
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(current().markersVersion).toBe(1)
+    })
+
+    it('does not throw when the view state has no tracks yet', () => {
+      render(
+        <CommentsProvider accession={ACC} viewState={{}} summaries={summaries}>
+          <Probe />
+        </CommentsProvider>,
+      )
+      expect(() => {
+        act(() => {
+          current().refresh()
+        })
+      }).not.toThrow()
+      expect(current().markersVersion).toBe(1)
+    })
   })
 })

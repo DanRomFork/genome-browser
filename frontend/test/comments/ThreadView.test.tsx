@@ -9,9 +9,9 @@ import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Comment, CommentsApi, Thread } from '../../src/api/comments'
 import { ApiFailure } from '../../src/api/errors'
 import { CommentsPanel } from '../../src/comments/CommentsPanel'
-import { CommentsProvider } from '../../src/comments/CommentsContext'
 import { formatTime } from '../../src/comments/formatTime'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
+import { TestCommentsProvider } from '../support/commentsProvider'
 
 const T1 = '11111111-1111-4111-8111-111111111111'
 const T2 = '22222222-2222-4222-8222-222222222222'
@@ -80,7 +80,7 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
       <SessionProvider>
         <SessionProbe />
         <MemoryRouter>
-          <CommentsProvider accession={p.accession ?? ASSEMBLY}>
+          <TestCommentsProvider accession={p.accession ?? ASSEMBLY}>
             <CommentsPanel
               threadId={'threadId' in p ? p.threadId : T1}
               accession={p.accession ?? ASSEMBLY}
@@ -91,7 +91,7 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
               onClose={onClose}
               onShow={onShow}
             />
-          </CommentsProvider>
+          </TestCommentsProvider>
         </MemoryRouter>
       </SessionProvider>
     </ApiProvider>

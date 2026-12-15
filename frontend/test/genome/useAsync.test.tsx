@@ -131,4 +131,107 @@ describe('useAsync', () => {
       expect(result.current).toMatchObject({ status: 'ok', value: 'used' })
     })
   })
+
+  describe('key', () => {
+    it('a new key runs the same function again and aborts the previous call', async () => {
+      const { calls, run } = makeRun()
+      const { result, rerender } = renderHook(({ key }) => useAsync(run, key), { initialProps: { key: 0 } })
+      await act(async () => {
+        calls[0].resolve('one')
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current).toMatchObject({ status: 'ok', value: 'one' })
+      })
+      rerender({ key: 1 })
+      expect(calls).toHaveLength(2)
+      expect(calls[0].signal.aborted).toBe(true)
+      expect(result.current.status).toBe('loading')
+      await act(async () => {
+        calls[1].resolve('two')
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current).toMatchObject({ status: 'ok', value: 'two' })
+      })
+    })
+
+    it('the same key and the same function make no new call, however often it renders', () => {
+      const { calls, run } = makeRun()
+      const { rerender } = renderHook(({ key }) => useAsync(run, key), { initialProps: { key: 3 } })
+      rerender({ key: 3 })
+      rerender({ key: 3 })
+      expect(calls).toHaveLength(1)
+      expect(calls[0].signal.aborted).toBe(false)
+    })
+
+    it('with no key (the default) rendering again makes no new call', () => {
+      const { calls, run } = makeRun()
+      const { rerender } = renderHook(() => useAsync(run))
+      rerender()
+      expect(calls).toHaveLength(1)
+    })
+
+    it('a late answer for the old key never shows, not even after the new one arrived', async () => {
+      const { calls, run } = makeRun()
+      const { result, rerender } = renderHook(({ key }) => useAsync(run, key), { initialProps: { key: 0 } })
+      rerender({ key: 1 })
+      await act(async () => {
+        calls[0].resolve('old')
+        await Promise.resolve()
+      })
+      expect(result.current.status).toBe('loading')
+      await act(async () => {
+        calls[1].resolve('new')
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current).toMatchObject({ status: 'ok', value: 'new' })
+      })
+      await act(async () => {
+        calls[0].reject(new Error('late'))
+        await Promise.resolve()
+      })
+      expect(result.current).toMatchObject({ status: 'ok', value: 'new' })
+    })
+
+    it('retry still works after a key change', async () => {
+      const { calls, run } = makeRun()
+      const { result, rerender } = renderHook(({ key }) => useAsync(run, key), { initialProps: { key: 0 } })
+      rerender({ key: 1 })
+      await act(async () => {
+        calls[1].reject(new Error('boom'))
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current.status).toBe('error')
+      })
+      act(() => {
+        result.current.retry()
+      })
+      expect(calls).toHaveLength(3)
+      await act(async () => {
+        calls[2].resolve('again')
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current).toMatchObject({ status: 'ok', value: 'again' })
+      })
+    })
+
+    it('a key change after an error runs again and leaves the error state', async () => {
+      const { calls, run } = makeRun()
+      const { result, rerender } = renderHook(({ key }) => useAsync(run, key), { initialProps: { key: 0 } })
+      await act(async () => {
+        calls[0].reject(new Error('boom'))
+        await Promise.resolve()
+      })
+      await waitFor(() => {
+        expect(result.current.status).toBe('error')
+      })
+      rerender({ key: 1 })
+      expect(result.current.status).toBe('loading')
+      expect(calls).toHaveLength(2)
+    })
+  })
 })

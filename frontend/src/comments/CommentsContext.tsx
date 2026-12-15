@@ -3,6 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { DraftTarget } from './bridge'
 import { take, type Draft } from './draftStore'
 import { strip } from '../account/rules'
+import { reloadTrack, type ViewState } from '../genome/jbrowse'
+import { COMMENTS_TRACK_ID } from '../genome/viewOptions'
+import type { SummaryCache } from './markers'
 
 export interface CommentsControl {
   /** The comment being written, in memory; sessionStorage holds it only around sign-in (draftStore). */
@@ -14,14 +17,29 @@ export interface CommentsControl {
   /** The typed text, or a new id after a failed post. */
   updateDraft: (patch: { body?: string; id?: string }) => void
   cancelDraft: () => void
-  // F3.4b adds refresh(), markersVersion and threadVersion here; F3.6 adds hovered if it needs it.
+  /** After any write: forget cached previews, reload the marker track, and make the in-view list and thread refetch. */
+  refresh: () => void
+  markersVersion: number
+  threadVersion: number
 }
 
 const CommentsContext = createContext<CommentsControl | undefined>(undefined)
 
-export function CommentsProvider({ accession, children }: { accession: string; children: ReactNode }): ReactNode {
+export function CommentsProvider({
+  accession,
+  viewState,
+  summaries,
+  children,
+}: {
+  accession: string
+  viewState: ViewState
+  summaries: SummaryCache
+  children: ReactNode
+}): ReactNode {
   const [draft, setDraft] = useState<Draft | undefined>(undefined)
   const [draftNotice, setDraftNotice] = useState<string | undefined>(undefined)
+  const [markersVersion, setMarkersVersion] = useState(0)
+  const [threadVersion, setThreadVersion] = useState(0)
   const restored = useRef(false)
 
   // Back from sign-in: a draft kept for this assembly returns. In an effect with a guard, because take() removes it and
@@ -54,9 +72,35 @@ export function CommentsProvider({ accession, children }: { accession: string; c
     setDraft(undefined)
   }, [])
 
+  // StrictMode-safe: true in the effect body, false in the cleanup.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const refresh = useCallback(() => {
+    summaries.clear()
+    // A post that resolves after the view was released must not refetch blocks of a dropped view state.
+    if (!mounted.current) return
+    reloadTrack(viewState, COMMENTS_TRACK_ID)
+    setMarkersVersion((n) => n + 1)
+    setThreadVersion((n) => n + 1)
+  }, [summaries, viewState])
+
   const value = useMemo(
-    () => ({ draft, draftNotice, startDraft, updateDraft, cancelDraft }),
-    [draft, draftNotice, startDraft, updateDraft, cancelDraft],
+    () => ({
+      draft,
+      draftNotice,
+      startDraft,
+      updateDraft,
+      cancelDraft,
+      refresh,
+      markersVersion,
+      threadVersion,
+    }),
+    [draft, draftNotice, startDraft, updateDraft, cancelDraft, refresh, markersVersion, threadVersion],
   )
   return <CommentsContext value={value}>{children}</CommentsContext>
 }

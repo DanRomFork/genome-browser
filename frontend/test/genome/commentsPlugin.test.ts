@@ -79,6 +79,7 @@ interface Harness {
   ready: () => Promise<void>
   getMarkers: ReturnType<typeof vi.fn>
   hover: ReturnType<typeof vi.fn>
+  startDraft: ReturnType<typeof vi.fn>
   cache: SummaryCache
   setBridge: (b: CommentsBridge | undefined) => void
   rpc: (refName: string, start?: number, end?: number) => Promise<any>
@@ -89,6 +90,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
   const opened: string[] = []
   const cache = new SummaryCache()
   const hover = vi.fn<(id: string | undefined) => void>()
+  const startDraft = vi.fn<CommentsBridge['startDraft']>()
   const getMarkers = vi.fn((...args: [string, string, number, number]) =>
     Promise.resolve(typeof answer === 'function' ? answer(args[1]) : answer),
   )
@@ -101,7 +103,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
     },
     openThread: (id) => opened.push(id),
     hover,
-    startDraft: () => undefined,
+    startDraft,
     annotationSetOfTrack: () => undefined,
     contextPoint: () => undefined,
     clearContextPoint: () => undefined,
@@ -132,6 +134,7 @@ function harness(answer: Markers | ((refName: string) => Markers) = { threads: [
     },
     getMarkers,
     hover,
+    startDraft,
     cache,
     setBridge,
     rpc: async (refName, start = 0, end = 1000) => {
@@ -543,5 +546,129 @@ describe('the bridge count text matches the marker count text', () => {
       { refName: 'ctgA', start: 0, end: 5000 },
     ).map(markerCountText)
     expect(feats.map((f: any) => f.countText)).toEqual(expected)
+  })
+})
+
+describe('the rubber-band menu', () => {
+  const JBROWSE_LABELS = ['Zoom to region', 'Get sequence', 'Copy range']
+  const ours = (h: Harness) =>
+    h.state.session.view.rubberBandMenuItems().find((i: any) => i.label === 'Comment on this range')
+
+  async function select(h: Harness, leftPx: number, rightPx: number, fraction: [number, number] = [0, 0]) {
+    await h.ready()
+    const view = h.state.session.view
+    const left = view.pxToBp(leftPx)
+    const right = view.pxToBp(rightPx)
+    view.setOffsets(
+      { ...left, offset: Number(left.offset) + fraction[0] },
+      { ...right, offset: Number(right.offset) + fraction[1] },
+    )
+    return view
+  }
+
+  it("keeps JBrowse's items, in order, and adds ours last", async () => {
+    const h = harness()
+    await select(h, 100, 300)
+    const labels = h.state.session.view.rubberBandMenuItems().map((i: any) => i.label)
+    expect(labels).toEqual([...JBROWSE_LABELS, 'Comment on this range'])
+  })
+
+  it('our item is enabled with no subLabel for a selection within one sequence', async () => {
+    const h = harness()
+    await select(h, 100, 300)
+    const item = ours(h)
+    expect(item.disabled).toBe(false)
+    expect(item.subLabel).toBeUndefined()
+  })
+
+  it('clicking it starts a range draft with the selection, start floored and end ceiled', async () => {
+    const h = harness()
+    await select(h, 100, 300, [0.4, 0.2])
+    ours(h).onClick()
+    expect(h.startDraft).toHaveBeenCalledTimes(1)
+    expect(h.startDraft).toHaveBeenCalledWith({ kind: 'range', region: { refName: 'ctgA', start: 100, end: 301 } })
+  })
+
+  it('a whole-number selection gives exactly that span', async () => {
+    const h = harness()
+    await select(h, 200, 450)
+    ours(h).onClick()
+    expect(h.startDraft).toHaveBeenCalledWith({ kind: 'range', region: { refName: 'ctgA', start: 200, end: 450 } })
+  })
+
+  it('the draft region has only refName, start and end (no assembly name)', async () => {
+    const h = harness()
+    await select(h, 100, 300)
+    ours(h).onClick()
+    const target = h.startDraft.mock.calls[0]?.[0]
+    expect(Object.keys(target.region).sort()).toEqual(['end', 'refName', 'start'])
+  })
+
+  it('reads the offsets when the menu is built, so a new selection gives a new range', async () => {
+    const h = harness()
+    const view = await select(h, 100, 300)
+    ours(h).onClick()
+    view.setOffsets(view.pxToBp(500), view.pxToBp(700))
+    ours(h).onClick()
+    expect(h.startDraft.mock.calls.map((c) => c[0].region)).toEqual([
+      { refName: 'ctgA', start: 100, end: 300 },
+      { refName: 'ctgA', start: 500, end: 700 },
+    ])
+  })
+
+  describe('a view showing two sequences', () => {
+    async function across(h: Harness) {
+      await h.ready()
+      const view = h.state.session.view
+      view.setDisplayedRegions(REFS.map((refName) => ({ assemblyName: ASSEMBLY, refName, start: 0, end: 50_000 })))
+      view.setWidth(1000)
+      view.scrollTo(49_800)
+      view.setOffsets(view.pxToBp(100), view.pxToBp(600))
+      return view
+    }
+
+    it('a selection across the boundary: our item is disabled with the subLabel', async () => {
+      const h = harness()
+      await across(h)
+      expect(
+        h.state.session.view.getSelectedRegions(h.state.session.view.leftOffset, h.state.session.view.rightOffset),
+      ).toHaveLength(2)
+      const item = ours(h)
+      expect(item.disabled).toBe(true)
+      expect(item.subLabel).toBe('Select within one sequence')
+    })
+
+    it('clicking the disabled item does nothing', async () => {
+      const h = harness()
+      await across(h)
+      ours(h).onClick()
+      expect(h.startDraft).not.toHaveBeenCalled()
+    })
+
+    it('JBrowse items are still all there', async () => {
+      const h = harness()
+      const view = await across(h)
+      const labels = view.rubberBandMenuItems().map((i: any) => i.label)
+      expect(labels.slice(0, 3)).toEqual(JBROWSE_LABELS)
+    })
+
+    it('a selection inside the second sequence names that sequence', async () => {
+      const h = harness()
+      const view = await across(h)
+      view.setOffsets(view.pxToBp(500), view.pxToBp(700))
+      expect(ours(h).disabled).toBe(false)
+      ours(h).onClick()
+      expect(h.startDraft.mock.calls[0]?.[0].region.refName).toBe('ctgB')
+    })
+  })
+
+  it('without a bridge, clicking does nothing and does not throw', async () => {
+    const h = harness()
+    await select(h, 100, 300)
+    h.setBridge(undefined)
+    expect(() => {
+      ours(h).onClick()
+    }).not.toThrow()
+    expect(h.startDraft).not.toHaveBeenCalled()
   })
 })

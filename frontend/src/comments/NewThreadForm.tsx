@@ -39,7 +39,7 @@ export function NewThreadForm({
   const { comments } = useApi()
   const { state: session } = useSession()
   const sessionEnded = useSessionEnded()
-  const { draftNotice, updateDraft, cancelDraft } = useComments()
+  const { draftNotice, updateDraft, cancelDraft, refresh } = useComments()
   const location = useLocation()
   const here = location.pathname + location.search
   const { submitting, guard } = useSubmitting()
@@ -122,6 +122,7 @@ export function NewThreadForm({
     void guard(async () => {
       try {
         const thread = await comments.createThread(draft.id, newThreadInput(draft))
+        refresh()
         if (!mounted.current) return
         onOpenThread(thread.id)
         cancelDraft()

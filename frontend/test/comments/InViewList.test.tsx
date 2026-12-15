@@ -7,6 +7,7 @@ import type { CommentsApi, Markers, ThreadSummary } from '../../src/api/comments
 import type { Region } from '../../src/genome/location'
 import { ApiFailure } from '../../src/api/errors'
 import { InViewList } from '../../src/comments/InViewList'
+import { TestCommentsProvider } from '../support/commentsProvider'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 const REGION = { refName: 'NC_000001.1', start: 0, end: 1000 }
@@ -30,7 +31,9 @@ function renderList(getMarkers: CommentsApi['getMarkers']) {
   const onOpen = vi.fn()
   const element = (region: Region) => (
     <ApiProvider api={api}>
-      <InViewList accession="GCF_000000001.1" region={region} onOpen={onOpen} />
+      <TestCommentsProvider accession="GCF_000000001.1">
+        <InViewList accession="GCF_000000001.1" region={region} onOpen={onOpen} />
+      </TestCommentsProvider>
     </ApiProvider>
   )
   const api: Api = {

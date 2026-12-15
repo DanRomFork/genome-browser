@@ -2,7 +2,7 @@ import { ConfigurationSchema } from '@jbrowse/core/configuration'
 import { BaseFeatureDataAdapter } from '@jbrowse/core/data_adapters/BaseAdapter'
 import Plugin from '@jbrowse/core/Plugin'
 import type PluginManager from '@jbrowse/core/PluginManager'
-import { AdapterType, DisplayType } from '@jbrowse/core/pluggableElementTypes'
+import { AdapterType, DisplayType, ViewType } from '@jbrowse/core/pluggableElementTypes'
 import { SimpleFeature, getContainingTrack, getContainingView, type Feature, type Region } from '@jbrowse/core/util'
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 import type { MenuItem } from '@jbrowse/core/ui'
@@ -26,6 +26,13 @@ interface DisplayModel {
 
 interface ViewModel {
   navTo(query: { refName: string; start: number; end: number }): void
+}
+
+interface RubberBandViewModel {
+  leftOffset: unknown
+  rightOffset: unknown
+  getSelectedRegions(left: unknown, right: unknown): { refName: string; start: number; end: number }[]
+  rubberBandMenuItems(): MenuItem[]
 }
 
 function isMarkerTrack(display: unknown): boolean {
@@ -156,6 +163,41 @@ export function createCommentsPlugin(): {
                       label: feature.get('kind') === 'bin' ? 'Zoom to bin' : 'Open thread',
                       onClick: () => {
                         openMarker(self, feature, getBridge())
+                      },
+                    },
+                  ]
+                },
+              },
+            }
+          }) as never
+        }
+        if (element instanceof ViewType && element.name === 'LinearGenomeView') {
+          const type = element as unknown as {
+            stateModel: { extend(init: (self: RubberBandViewModel) => object): unknown }
+          }
+          type.stateModel = type.stateModel.extend((self) => {
+            const superItems = self.rubberBandMenuItems.bind(self)
+            return {
+              views: {
+                // getSelectedRegions floors the start and ceils the end, one entry per sequence the selection touches.
+                rubberBandMenuItems(): MenuItem[] {
+                  const items = superItems()
+                  const selected = self.getSelectedRegions(self.leftOffset, self.rightOffset)
+                  const [only] = selected
+                  const one = selected.length === 1
+                  return [
+                    ...items,
+                    {
+                      label: 'Comment on this range',
+                      disabled: !one,
+                      ...(!one && { subLabel: 'Select within one sequence' }),
+                      onClick: () => {
+                        if (one) {
+                          getBridge()?.startDraft({
+                            kind: 'range',
+                            region: { refName: only.refName, start: only.start, end: only.end },
+                          })
+                        }
                       },
                     },
                   ]

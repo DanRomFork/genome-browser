@@ -5,6 +5,7 @@ import { ApiFailure } from '../api/errors'
 import { displayLocation, paddedRegion, type Region } from '../genome/location'
 import { useAsync } from '../genome/useAsync'
 import { CommentItem } from './CommentItem'
+import { useComments } from './CommentsContext'
 import { isThreadId } from './markers'
 
 export function ThreadView({
@@ -23,14 +24,16 @@ export function ThreadView({
   onShow: (region: Region) => void
 }) {
   const { comments } = useApi()
+  const { threadVersion } = useComments()
   const load = useCallback(
-    (signal: AbortSignal) =>
-      isThreadId(threadId)
+    (signal: AbortSignal) => {
+      return isThreadId(threadId)
         ? comments.getThread(threadId, signal)
-        : Promise.reject(new ApiFailure(404, 'Not a thread id', 'not_found')),
+        : Promise.reject(new ApiFailure(404, 'Not a thread id', 'not_found'))
+    },
     [comments, threadId],
   )
-  const thread = useAsync(load)
+  const thread = useAsync(load, threadVersion)
   const heading = useRef<HTMLHeadingElement>(null)
   const loaded = thread.status === 'ok'
 

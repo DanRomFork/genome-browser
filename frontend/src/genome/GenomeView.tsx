@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useApi } from '../api/ApiContext'
 import type { Assembly, JBrowseConfig } from '../api/catalog'
 import type { CommentsApi } from '../api/comments'
-import type { CommentsBridge } from '../comments/bridge'
-import { CommentsProvider } from '../comments/CommentsContext'
+import type { CommentsBridge, DraftTarget } from '../comments/bridge'
+import { CommentsProvider, useComments } from '../comments/CommentsContext'
 import { CommentsPanel } from '../comments/CommentsPanel'
 import { MarkerHover } from '../comments/MarkerPreview'
 import { markerFeatures, SummaryCache } from '../comments/markers'
@@ -27,6 +27,7 @@ function commentsBridge(
   summaries: SummaryCache,
   openThread: (id: string) => void,
   hover: (id: string | undefined) => void,
+  startDraft: (target: DraftTarget) => void = () => undefined,
 ): CommentsBridge {
   return {
     sequenceNames: () => assembly.sequences.map((s) => s.name),
@@ -38,11 +39,36 @@ function commentsBridge(
     // The panel (F3.3a) and the create flows (F3.4 onwards) fill in the rest.
     openThread,
     hover,
-    startDraft: () => undefined,
+    startDraft,
     annotationSetOfTrack: () => undefined,
     contextPoint: () => undefined,
     clearContextPoint: () => undefined,
   }
+}
+
+/**
+ * Keeps the plugin's bridge current. It sits inside the provider, so the bridge can start drafts. A layout effect runs
+ * before any child effect can start a request; the bridge is also set at creation, without drafts.
+ */
+function BridgeSync({
+  plugin,
+  assembly,
+  summaries,
+  openThread,
+  hover,
+}: {
+  plugin: { setBridge(bridge: CommentsBridge | undefined): void }
+  assembly: Assembly
+  summaries: SummaryCache
+  openThread: (id: string) => void
+  hover: (id: string | undefined) => void
+}): null {
+  const { comments } = useApi()
+  const { startDraft } = useComments()
+  useLayoutEffect(() => {
+    plugin.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover, startDraft))
+  })
+  return null
 }
 
 /** The lazy chunk. `initialLocation` is read once; the view owns its location afterwards. */
@@ -130,10 +156,6 @@ export default function GenomeView({
     callback.current = onLocationChange
     stateRef.current = viewState
   })
-  // The bridge is set in a layout effect (before any child effect can start a request) and again at creation.
-  useLayoutEffect(() => {
-    commentsPlugin.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover))
-  })
   // JBrowse never frees adapters: drop the bridge and the cached adapters, which keep this whole view state alive.
   useEffect(
     () => () => {
@@ -147,18 +169,25 @@ export default function GenomeView({
     [viewState],
   )
   return (
-    <div className="workspace" ref={workspace}>
-      <LinearGenomeView viewState={viewState} />
-      {hovered !== undefined && (
-        <MarkerHover
-          key={hovered}
-          area={workspace}
-          summary={summaries.get(hovered)}
-          inTrack={inCommentsTrack}
-          onLeave={clearHover}
-        />
-      )}
-      <CommentsProvider accession={assembly.accession}>
+    <CommentsProvider accession={assembly.accession} viewState={viewState} summaries={summaries}>
+      <BridgeSync
+        plugin={commentsPlugin}
+        assembly={assembly}
+        summaries={summaries}
+        openThread={openThread}
+        hover={hover}
+      />
+      <div className="workspace" ref={workspace}>
+        <LinearGenomeView viewState={viewState} />
+        {hovered !== undefined && (
+          <MarkerHover
+            key={hovered}
+            area={workspace}
+            summary={summaries.get(hovered)}
+            inTrack={inCommentsTrack}
+            onLeave={clearHover}
+          />
+        )}
         <CommentsPanel
           threadId={thread}
           accession={assembly.accession}
@@ -171,7 +200,7 @@ export default function GenomeView({
             navigateTo(viewState, region)
           }}
         />
-      </CommentsProvider>
-    </div>
+      </div>
+    </CommentsProvider>
   )
 }
