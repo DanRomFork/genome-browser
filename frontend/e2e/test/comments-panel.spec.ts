@@ -14,6 +14,7 @@ const FIRST = 'The first comment of the thread.'
 const SECOND = 'A reply, with\ntwo lines.'
 
 const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Comments' })
+const inView = (page: Page) => panelOf(page).getByRole('list', { name: 'Comments in view' })
 const markers = (page: Page) => new LinearGenomeView(page, { trackId: 'comments' })
 const threadParam = (page: Page) => new URL(page.url()).searchParams.get('thread')
 
@@ -54,7 +55,7 @@ test.describe('the comments panel', () => {
   }) => {
     await page.goto(URL_AT)
     const panel = panelOf(page)
-    await expect(panel).toContainText('Select a comment marker')
+    await expect(inView(page)).toBeVisible()
     await clickMarker(page)
 
     await expect(panel.getByRole('heading', { level: 4 })).toHaveText('Comment on NC_000001.1:1,001..1,400')
@@ -69,7 +70,7 @@ test.describe('the comments panel', () => {
     )
 
     await page.goBack()
-    await expect(panel).toContainText('Select a comment marker')
+    await expect(inView(page)).toBeVisible()
     expect(threadParam(page)).toBeNull()
     await page.waitForLoadState('load')
     expect(pageProblems).toEqual([])
@@ -91,13 +92,13 @@ test.describe('the comments panel', () => {
     const panel = panelOf(page)
     await expect(panel.locator('.comment-body')).toHaveCount(2)
     await panel.getByRole('button', { name: 'Close' }).click()
-    await expect(panel).toContainText('Select a comment marker')
+    await expect(inView(page)).toBeVisible()
     expect(threadParam(page)).toBeNull()
     await page.goBack()
     await expect(panel.locator('.comment-body')).toHaveCount(2)
     await panel.getByRole('button', { name: 'Show in view' }).focus()
     await page.keyboard.press('Escape')
-    await expect(panel).toContainText('Select a comment marker')
+    await expect(inView(page)).toBeVisible()
     expect(threadParam(page)).toBeNull()
   })
 
@@ -127,7 +128,7 @@ test.describe('the comments panel', () => {
     await page.goto(`${URL_AT}&thread=00000000-0000-4000-8000-00000000dead`)
     await expect(panelOf(page)).toContainText('This thread does not exist.')
     await panelOf(page).getByRole('button', { name: 'Close' }).click()
-    await expect(panelOf(page)).toContainText('Select a comment marker')
+    await expect(inView(page)).toBeVisible()
     await page.goto(`${URL_AT}&thread=not-a-uuid`)
     await expect(panelOf(page)).toContainText('This thread does not exist.')
   })
@@ -138,5 +139,57 @@ test.describe('the comments panel', () => {
     await page.goto(`${URL_AT}&thread=${hidden.threadId}`)
     await expect(panelOf(page)).toContainText('This thread has been removed.')
     await expect(panelOf(page).locator('.comment-body')).toHaveCount(0)
+  })
+})
+
+test.describe('the comments in view list', () => {
+  test.setTimeout(120_000)
+  const TEXT = 'A comment found through the list.'
+  // Its own region, far from the other specs' threads: 4,001..4,100 (1-based).
+  const OWN = { assembly: ASSEMBLY, sequence: SEQUENCE, start: 4000, end: 4100 }
+  let own: CreatedThread | undefined
+
+  test.beforeAll(async () => {
+    const api = await apiAs('alice')
+    own = await createThread(api, OWN, TEXT)
+    await api.dispose()
+  })
+
+  test.afterAll(async () => {
+    if (!own) return
+    const api = await apiAs('alice')
+    await deleteComment(api, own.commentId)
+    await api.dispose()
+  })
+
+  test('lists the thread of the visible region; choosing it opens the thread with focus on its heading', async ({
+    page,
+  }) => {
+    await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:3501..4500`)
+    const item = inView(page).getByRole('button', { name: TEXT })
+    await expect(item).toBeVisible()
+    await expect(inView(page).getByRole('button')).toHaveCount(1)
+    await item.click()
+    const heading = panelOf(page).getByRole('heading', { level: 4 })
+    await expect(heading).toHaveText('Comment on NC_000001.1:4,001..4,100')
+    await expect(heading).toBeFocused()
+    expect(threadParam(page)).toBe(own?.threadId)
+    await expect(panelOf(page).locator('.comment-body')).toHaveText([TEXT])
+  })
+
+  test('moving the view updates the list: empty region, then the thread region, then empty again', async ({ page }) => {
+    await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:4501..5000`)
+    await expect(panelOf(page)).toContainText('No comments in view.')
+    const view = markers(page)
+    await view.waitForFeatures()
+    await view.goTo(`${SEQUENCE}:3501..4500`)
+    await expect(inView(page).getByRole('button', { name: TEXT })).toBeVisible()
+    await view.goTo(`${SEQUENCE}:4501..5000`)
+    await expect(panelOf(page)).toContainText('No comments in view.')
+  })
+
+  test('a region without comments says so', async ({ page }) => {
+    await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:4501..5000`)
+    await expect(panelOf(page)).toContainText('No comments in view.')
   })
 })

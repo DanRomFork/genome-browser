@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.39 · 2026-12-15 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.40 · 2026-12-15 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.40:**
+- F3.3b: with no thread open, the Comments panel lists the comments in view: one `/markers` request per settled region (the same debounce as the URL), aborted when the view moves on. Each entry is a button showing the feature label, the preview, the author and the count, and opens the thread; it is the keyboard and screen-reader path to the canvas-only markers. When the server answers with bins: "{n} comments in view. Zoom in to list them." While the next region loads, the previous list stays (marked busy), so it doesn't jump and focus is kept.
 
 **Changes in v0.39:**
 - F3.3a: a Comments panel to the right of the genome view, always shown. `?thread=<id>` opens a thread in it, read-only: heading (the feature label, else the location), "Show in view", a permalink, and the comments oldest first as plain text, with `[deleted]` and `[removed by a moderator]` placeholders. Opening and closing push history, so Back closes the thread (routes in §4.4, D40).
@@ -360,6 +363,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 - **Web app routes** (F1, as built; `react-router`, declarative mode):
   - `/`: the genome view. `?assembly=<accession>` picks the assembly; no value (or an empty one) means the first in catalog order (organism, then accession); an unknown accession shows a message and a link back to `/`.
   - `?loc=<ref>:<start>..<end>`: 1-based inclusive, as JBrowse's location box shows it. Commas and `-` as separator are accepted; reference aliases resolve to the canonical name; the end is clamped to the sequence. A location off the assembly opens the default view with a notice.
+  - With no `thread`, the panel lists the comments in the visible region (F3.3b).
   - `&thread=<id>` (F3.3a): the thread open in the Comments panel. A marker click sets it and Close removes it, each as a new history entry (Back closes the thread); location updates keep it and the genome switcher drops it. A malformed or unknown id shows "This thread does not exist.", a removed thread "This thread has been removed.", and a thread on another assembly a link to its permalink. "Show in view" moves the view to the span plus its own length on each side (at least 1,000 bp in total), clamped to the sequence. The thread is fetched again when the viewer signs in or out.
   - `/signin?next=<path>` (F2.1c): sign-in; `next` is followed only if it is a same-site path that is not an auth page (compared as the router matches: any case, trailing slash). Empty fields are checked in the browser so they never spend a slot of nginx's login limit.
   - `/signup#invite=<token>` (F2.1d), as `invite create` prints it: sign-up; the token stays in the fragment (never sent to the server in the URL or a Referer) and is dropped from history on success. Field checks mirror the domain rules (Java `strip()` whitespace, emails lower-cased, NFC/NFKC code-point lengths).

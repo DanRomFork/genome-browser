@@ -129,6 +129,28 @@ button.danger {
   font-style: italic;
 }
 
+.in-view-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.in-view-list button {
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0;
+  text-align: left;
+}
+
+.in-view-list button span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.in-view-label {
+  font-weight: 600;
+}
+
 @media (max-width: 50rem) {
   .workspace {
     grid-template-columns: 1fr;

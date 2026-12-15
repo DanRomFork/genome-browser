@@ -1,21 +1,27 @@
 import { useRef } from 'react'
 import { useSession } from '../account/SessionContext'
+import { InViewList } from './InViewList'
 import { ThreadView } from './ThreadView'
 import type { Region } from '../genome/location'
 
-/** The comments column of the genome view: the open thread, or a hint until the in-view list (F3.3b). */
+/** The comments column of the genome view: the open thread, or the comments in view. */
 export function CommentsPanel({
   threadId,
   accession,
+  region,
   focusHeading,
   onFocused,
+  onOpenThread,
   onClose,
   onShow,
 }: {
   threadId: string | undefined
   accession: string
+  /** The settled visible region, for the in-view list. */
+  region: Region
   focusHeading: boolean
   onFocused: () => void
+  onOpenThread: (id: string) => void
   onClose: () => void
   onShow: (region: Region) => void
 }) {
@@ -41,7 +47,7 @@ export function CommentsPanel({
         Comments
       </h3>
       {threadId === undefined ? (
-        <p className="muted">Select a comment marker to read its thread.</p>
+        <InViewList accession={accession} region={region} onOpen={onOpenThread} />
       ) : (
         <ThreadView
           key={`${threadId} ${viewer}`}

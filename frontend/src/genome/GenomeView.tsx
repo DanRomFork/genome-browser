@@ -68,6 +68,8 @@ export default function GenomeView({
   const onFocused = useCallback(() => {
     setFocusFor(undefined)
   }, [])
+  // The settled visible region: fed by the same debounce as the URL, and the key of the panel's in-view list.
+  const [region, setRegion] = useState(initialLocation)
   const [summaries] = useState(() => new SummaryCache())
   // JBrowse builds plugins once, so the plugin reads the current bridge through setBridge.
   const [commentsPlugin] = useState(() => {
@@ -79,7 +81,13 @@ export default function GenomeView({
   useEffect(() => {
     const d = debounceLocation((text) => {
       const region = parseLocation(text)
-      if (region) callback.current?.(region)
+      if (region) {
+        // Same values: keep the old object, so the view doesn't re-render for nothing.
+        setRegion((prev) =>
+          prev.refName === region.refName && prev.start === region.start && prev.end === region.end ? prev : region,
+        )
+        callback.current?.(region)
+      }
     })
     debouncer.current = d
     return () => {
@@ -119,8 +127,10 @@ export default function GenomeView({
       <CommentsPanel
         threadId={thread}
         accession={assembly.accession}
+        region={region}
         focusHeading={focusFor !== undefined && focusFor === thread}
         onFocused={onFocused}
+        onOpenThread={openThread}
         onClose={() => onCloseThread?.()}
         onShow={(region) => {
           navigateTo(viewState, region)

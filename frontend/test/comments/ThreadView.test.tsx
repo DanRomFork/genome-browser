@@ -48,6 +48,7 @@ interface Props {
   threadId?: string | undefined
   accession?: string
   focusHeading?: boolean
+  markers?: CommentsApi['getMarkers']
 }
 
 /** The session control of the rendered tree, so a test can sign in or out. */
@@ -67,8 +68,9 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
   const onClose = vi.fn()
   const onShow = vi.fn()
   const onFocused = vi.fn()
+  const onOpenThread = vi.fn()
   const api: Api = {
-    comments: fakeComments({ getThread }),
+    comments: fakeComments({ getThread, ...(props.markers && { getMarkers: props.markers }) }),
     accounts: fakeAccounts(),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }
@@ -80,6 +82,8 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
           <CommentsPanel
             threadId={'threadId' in p ? p.threadId : T1}
             accession={p.accession ?? ASSEMBLY}
+            region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
+            onOpenThread={onOpenThread}
             focusHeading={p.focusHeading ?? false}
             onFocused={onFocused}
             onClose={onClose}
@@ -95,6 +99,7 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
     onClose,
     onShow,
     onFocused,
+    onOpenThread,
     rerenderWith: (p: Props) => {
       utils.rerender(ui(p))
     },
@@ -104,10 +109,43 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
 const bodies = () => [...document.querySelectorAll('.comment-body')].map((e) => e.textContent)
 
 describe('the panel without a thread', () => {
-  it('is a labelled Comments region with a hint', () => {
-    renderPanel(() => Promise.reject(new Error('unused')), { threadId: undefined })
+  const markers: CommentsApi['getMarkers'] = () =>
+    Promise.resolve({
+      threads: [
+        {
+          id: T2,
+          sequence: 'NC_000001.1',
+          start: 10,
+          end: 20,
+          comment_count: 2,
+          created_at: '2026-12-01T10:00:00Z',
+          last_activity_at: '2026-12-01T10:00:00Z',
+          preview: 'listed preview',
+          author: { display_name: 'Lister', deleted: false },
+        },
+      ],
+      bins: [],
+    })
+
+  it('is a labelled Comments region showing the comments in view', async () => {
+    renderPanel(() => Promise.reject(new Error('unused')), { threadId: undefined, markers })
     const region = screen.getByRole('complementary', { name: 'Comments' })
-    expect(region.textContent).toContain('Select a comment marker')
+    expect(await within(region).findByRole('list', { name: 'Comments in view' })).toBeTruthy()
+    expect(region.textContent).toContain('listed preview')
+    expect(region.textContent).not.toContain('Select a comment marker')
+  })
+
+  it('opening a comment from the list calls onOpenThread with its id', async () => {
+    const user = userEvent.setup()
+    const { onOpenThread } = renderPanel(() => Promise.reject(new Error('unused')), { threadId: undefined, markers })
+    await user.click(await screen.findByRole('button', { name: /listed preview/ }))
+    expect(onOpenThread).toHaveBeenCalledWith(T2)
+  })
+
+  it('an open thread replaces the list', async () => {
+    renderPanel(() => Promise.resolve(thread(T1, [comment(1)])), { markers })
+    await screen.findByRole('heading', { level: 4 })
+    expect(screen.queryByRole('list', { name: 'Comments in view' })).toBeNull()
   })
 
   it('Escape does nothing (nothing to close)', async () => {
@@ -431,7 +469,7 @@ describe('switching threads and unmounting', () => {
     expect(bodies()).toEqual(['NEW THREAD'])
   })
 
-  it('closing (threadId undefined) aborts the request and shows the hint again', () => {
+  it('closing (threadId undefined) aborts the request and shows the list again', async () => {
     let signal: AbortSignal | undefined
     const { rerenderWith } = renderPanel((_id, s) => {
       signal = s
@@ -439,7 +477,7 @@ describe('switching threads and unmounting', () => {
     })
     rerenderWith({ threadId: undefined })
     expect(signal?.aborted).toBe(true)
-    expect(screen.getByText(/Select a comment marker/)).toBeTruthy()
+    expect(await screen.findByText('No comments in view.')).toBeTruthy()
   })
 
   it('aborts on unmount', () => {
