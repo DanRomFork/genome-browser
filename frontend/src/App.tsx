@@ -2,6 +2,7 @@ import { Link, Route, Routes } from 'react-router'
 import './app.css'
 import AccountPage from './account/AccountPage'
 import AccountMenu from './account/AccountMenu'
+import ThreadRedirect from './comments/ThreadRedirect'
 import GenomePage from './genome/GenomePage'
 import ResetPasswordPage from './account/ResetPasswordPage'
 import Notice from './account/Notice'
@@ -24,6 +25,7 @@ export default function App() {
         <Notice />
         <Routes>
           <Route path="/" element={<GenomePage />} />
+          <Route path="/t/:threadId" element={<ThreadRedirect />} />
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/terms" element={<TermsPage />} />

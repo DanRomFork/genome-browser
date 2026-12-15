@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from '../src/App'
 import { SessionProvider } from '../src/account/SessionContext'
 import { ApiProvider, type Api } from '../src/api/ApiContext'
+import { ApiFailure } from '../src/api/errors'
 import { fakeAccounts, fakeComments } from './support/fakeApi'
 
 const fake: Api = {
@@ -84,5 +85,40 @@ describe('App', () => {
   it('cleans up between tests (setup.ts afterEach(cleanup))', () => {
     renderApp()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+})
+
+describe('App permalink route', () => {
+  const ID = '11111111-1111-4111-8111-111111111111'
+
+  function renderWith(url: string, getThread: Api['comments']['getThread']) {
+    const api: Api = { ...fake, comments: fakeComments({ getThread }) }
+    return render(
+      <ApiProvider api={api}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <App />
+          </MemoryRouter>
+        </SessionProvider>
+      </ApiProvider>,
+    )
+  }
+
+  it('/t/{id} asks for the thread by id', () => {
+    const getThread = vi.fn(() => new Promise<never>(() => undefined))
+    renderWith(`/t/${ID}`, getThread)
+    expect(screen.getByRole('status').textContent).toBe('Opening the thread…')
+    expect(getThread).toHaveBeenCalledWith(ID, expect.any(AbortSignal))
+  })
+
+  it('/t/{id} of an unknown thread shows the not-found message inside the app shell', async () => {
+    renderWith(`/t/${ID}`, () => Promise.reject(new ApiFailure(404, 'nope')))
+    expect(await screen.findByRole('heading', { level: 2, name: 'This thread does not exist.' })).toBeTruthy()
+    expect(screen.getByRole('banner')).toBeTruthy()
+  })
+
+  it('/t/ without an id is the not-found page', () => {
+    renderWith('/t/', () => Promise.reject(new Error('unused')))
+    expect(screen.getByRole('heading', { level: 2, name: 'Page not found' })).toBeTruthy()
   })
 })
