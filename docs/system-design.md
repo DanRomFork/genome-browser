@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.42 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.43 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.43:**
+- F3.4a: the new-thread form and write plumbing (no entry point yet; the rubber band comes in F3.4b). Body rules are checked in the browser as `CommentBody` does on the server. Each draft gets a client id: a retry of the same text reuses it (so a lost response replays as 200, never a second thread), an edit after a failure or a 409/410 gets a new one. A signed-out visitor sees "Sign in to comment"; the started comment is kept in `sessionStorage` (one slot, up to an hour) through sign-in, and through a 401, and comes back on the same genome. While a draft is open it stays in the panel; a thread opened meanwhile waits behind it, with a notice.
 
 **Changes in v0.42:**
 - F3.9: hovering a thread marker shows a preview next to the pointer (feature label, preview, author, count) as plain text, from the app's own summary cache; JBrowse passes only the marker's id (D39). The preview hides when the pointer moves off the comments track (JBrowse does not always report leaving a marker), leaves the view, or the wheel moves the view. It is a visual aid only; the in-view list is the keyboard and screen-reader path.

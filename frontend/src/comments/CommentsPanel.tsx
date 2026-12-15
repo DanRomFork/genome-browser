@@ -1,10 +1,12 @@
 import { useRef } from 'react'
 import { useSession } from '../account/SessionContext'
+import { useComments } from './CommentsContext'
 import { InViewList } from './InViewList'
+import { NewThreadForm } from './NewThreadForm'
 import { ThreadView } from './ThreadView'
 import type { Region } from '../genome/location'
 
-/** The comments column of the genome view: the open thread, or the comments in view. */
+/** The comments column of the genome view: the draft being written, the open thread, or the comments in view. */
 export function CommentsPanel({
   threadId,
   accession,
@@ -29,6 +31,7 @@ export function CommentsPanel({
   // Who is reading. The thread is loaded again when this changes (sign-in, sign-out, a session ending), because
   // `mine` depends on it. Loading, anonymous and unknown all read as anonymous, so an anonymous page load fetches once.
   const { state: session } = useSession()
+  const { draft } = useComments()
   const viewer = session.status === 'signedIn' ? session.me.email : ''
   // The focused Close button unmounts with the thread: keep focus in the panel.
   const close = () => {
@@ -40,13 +43,15 @@ export function CommentsPanel({
       className="comments-panel"
       aria-labelledby="comments-panel-title"
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && threadId !== undefined) close()
+        if (e.key === 'Escape' && threadId !== undefined && draft === undefined) close()
       }}
     >
       <h3 id="comments-panel-title" ref={title} tabIndex={-1}>
         Comments
       </h3>
-      {threadId === undefined ? (
+      {draft !== undefined ? (
+        <NewThreadForm draft={draft} threadWaiting={threadId !== undefined} onOpenThread={onOpenThread} />
+      ) : threadId === undefined ? (
         <InViewList accession={accession} region={region} onOpen={onOpenThread} />
       ) : (
         <ThreadView

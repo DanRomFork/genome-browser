@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext'
 import type { Assembly, JBrowseConfig } from '../api/catalog'
 import type { CommentsApi } from '../api/comments'
 import type { CommentsBridge } from '../comments/bridge'
+import { CommentsProvider } from '../comments/CommentsContext'
 import { CommentsPanel } from '../comments/CommentsPanel'
 import { MarkerHover } from '../comments/MarkerPreview'
 import { markerFeatures, SummaryCache } from '../comments/markers'
@@ -157,18 +158,20 @@ export default function GenomeView({
           onLeave={clearHover}
         />
       )}
-      <CommentsPanel
-        threadId={thread}
-        accession={assembly.accession}
-        region={region}
-        focusHeading={focusFor !== undefined && focusFor === thread}
-        onFocused={onFocused}
-        onOpenThread={openThread}
-        onClose={() => onCloseThread?.()}
-        onShow={(region) => {
-          navigateTo(viewState, region)
-        }}
-      />
+      <CommentsProvider accession={assembly.accession}>
+        <CommentsPanel
+          threadId={thread}
+          accession={assembly.accession}
+          region={region}
+          focusHeading={focusFor !== undefined && focusFor === thread}
+          onFocused={onFocused}
+          onOpenThread={openThread}
+          onClose={() => onCloseThread?.()}
+          onShow={(region) => {
+            navigateTo(viewState, region)
+          }}
+        />
+      </CommentsProvider>
     </div>
   )
 }

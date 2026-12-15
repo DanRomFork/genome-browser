@@ -45,7 +45,7 @@ export function resetFailureMessage(error: unknown): string {
 }
 
 /** "Try again in 2 minutes." style wait text for a Retry-After of up to 900 seconds. */
-function waitText(seconds: number | undefined): string {
+export function waitText(seconds: number | undefined): string {
   if (seconds === undefined || seconds <= 0) return 'a little while'
   if (seconds < 60) return `${String(seconds)} ${seconds === 1 ? 'second' : 'seconds'}`
   const minutes = Math.ceil(seconds / 60)

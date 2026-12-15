@@ -9,6 +9,7 @@ import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Comment, CommentsApi, Thread } from '../../src/api/comments'
 import { ApiFailure } from '../../src/api/errors'
 import { CommentsPanel } from '../../src/comments/CommentsPanel'
+import { CommentsProvider } from '../../src/comments/CommentsContext'
 import { formatTime } from '../../src/comments/formatTime'
 import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
@@ -79,16 +80,18 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
       <SessionProvider>
         <SessionProbe />
         <MemoryRouter>
-          <CommentsPanel
-            threadId={'threadId' in p ? p.threadId : T1}
-            accession={p.accession ?? ASSEMBLY}
-            region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
-            onOpenThread={onOpenThread}
-            focusHeading={p.focusHeading ?? false}
-            onFocused={onFocused}
-            onClose={onClose}
-            onShow={onShow}
-          />
+          <CommentsProvider accession={p.accession ?? ASSEMBLY}>
+            <CommentsPanel
+              threadId={'threadId' in p ? p.threadId : T1}
+              accession={p.accession ?? ASSEMBLY}
+              region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
+              onOpenThread={onOpenThread}
+              focusHeading={p.focusHeading ?? false}
+              onFocused={onFocused}
+              onClose={onClose}
+              onShow={onShow}
+            />
+          </CommentsProvider>
         </MemoryRouter>
       </SessionProvider>
     </ApiProvider>

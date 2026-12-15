@@ -1,0 +1,251 @@
+// @vitest-environment jsdom
+import { act, render, screen } from '@testing-library/react'
+import { StrictMode, useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DraftTarget } from '../../src/comments/bridge'
+import { CommentsProvider, useComments, type CommentsControl } from '../../src/comments/CommentsContext'
+import { keep, take } from '../../src/comments/draftStore'
+
+const ACC = 'GCF_000000001.1'
+const A: DraftTarget = { kind: 'range', region: { refName: 'NC_000001.1', start: 1, end: 5 } }
+const B: DraftTarget = { kind: 'range', region: { refName: 'NC_000002.1', start: 10, end: 20 } }
+const NOTICE = 'Post or cancel your comment first.'
+
+type Uuid = ReturnType<typeof crypto.randomUUID>
+let counter = 0
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}` as Uuid
+
+const holder: { ctl: CommentsControl | undefined } = { ctl: undefined }
+const current = (): CommentsControl => {
+  if (!holder.ctl) throw new Error('not mounted')
+  return holder.ctl
+}
+function Probe() {
+  const value = useComments()
+  useEffect(() => {
+    holder.ctl = value
+  })
+  return null
+}
+
+function mount(accession = ACC, strict = false) {
+  const tree = (
+    <CommentsProvider accession={accession}>
+      <Probe />
+    </CommentsProvider>
+  )
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+}
+
+beforeEach(() => {
+  counter = 0
+  sessionStorage.clear()
+  vi.spyOn(crypto, 'randomUUID').mockImplementation(() => uuid(++counter))
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  sessionStorage.clear()
+})
+
+describe('CommentsProvider', () => {
+  it('starts with no draft and no notice', () => {
+    mount()
+    expect(current().draft).toBeUndefined()
+    expect(current().draftNotice).toBeUndefined()
+  })
+
+  it('useComments outside a provider throws a clear error', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(<Probe />)).toThrow('useComments must be used inside a CommentsProvider')
+  })
+
+  it('startDraft opens an empty draft for the assembly with a fresh id', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: '' })
+  })
+
+  it('updateDraft changes the body and the id independently, leaving the rest', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    act(() => {
+      current().updateDraft({ body: 'hi' })
+    })
+    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'hi' })
+    act(() => {
+      current().updateDraft({ id: 'new-id' })
+    })
+    expect(current().draft).toEqual({ accession: ACC, target: A, id: 'new-id', body: 'hi' })
+    act(() => {
+      current().updateDraft({ body: 'bye', id: 'x' })
+    })
+    expect(current().draft?.body).toBe('bye')
+    expect(current().draft?.id).toBe('x')
+  })
+
+  it('updateDraft without a draft does nothing', () => {
+    mount()
+    act(() => {
+      current().updateDraft({ body: 'ghost' })
+    })
+    expect(current().draft).toBeUndefined()
+  })
+
+  it('a non-empty draft blocks startDraft: it stays, with the notice', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    act(() => {
+      current().updateDraft({ body: 'writing' })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'writing' })
+    expect(current().draftNotice).toBe(NOTICE)
+  })
+
+  it('updating the draft clears the notice', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+      current().updateDraft({ body: 'writing' })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    expect(current().draftNotice).toBe(NOTICE)
+    act(() => {
+      current().updateDraft({ body: 'writing more' })
+    })
+    expect(current().draftNotice).toBeUndefined()
+  })
+
+  it.each(['', ' ', '\n\t  \r\n', ' '])('an empty draft (%j) is replaced without a notice', (body) => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    act(() => {
+      current().updateDraft({ body })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    expect(current().draft).toEqual({ accession: ACC, target: B, id: uuid(2), body: '' })
+    expect(current().draftNotice).toBeUndefined()
+  })
+
+  it('a no-break-space draft is not empty (like the server) and blocks', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    act(() => {
+      current().updateDraft({ body: ' ' })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    expect(current().draft?.target).toEqual(A)
+    expect(current().draftNotice).toBe(NOTICE)
+  })
+
+  it('cancelDraft removes the draft and the notice, and a new draft can start', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+      current().updateDraft({ body: 'w' })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    act(() => {
+      current().cancelDraft()
+    })
+    expect(current().draft).toBeUndefined()
+    expect(current().draftNotice).toBeUndefined()
+    act(() => {
+      current().startDraft(B)
+    })
+    expect(current().draft?.target).toEqual(B)
+  })
+
+  it('a successful start clears an older notice', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+      current().updateDraft({ body: 'w' })
+    })
+    act(() => {
+      current().startDraft(B)
+    })
+    act(() => {
+      current().updateDraft({ body: '' })
+    })
+    expect(current().draftNotice).toBeUndefined()
+  })
+
+  describe('restoring a kept draft on mount', () => {
+    const kept = { accession: ACC, target: A, id: uuid(40), body: 'came back' }
+
+    it('restores it, exactly, and empties the slot', () => {
+      keep(kept)
+      mount()
+      expect(current().draft).toEqual(kept)
+      expect(take(ACC)).toBeUndefined()
+    })
+
+    it('does not lose it under StrictMode', () => {
+      keep(kept)
+      mount(ACC, true)
+      expect(current().draft).toEqual(kept)
+      expect(take(ACC)).toBeUndefined()
+    })
+
+    it('ignores a draft kept for another assembly and leaves it in the slot', () => {
+      keep({ ...kept, accession: 'GCF_000000002.1' })
+      mount()
+      expect(current().draft).toBeUndefined()
+      expect(take('GCF_000000002.1')).toBeDefined()
+    })
+
+    it('ignores a malformed slot', () => {
+      sessionStorage.setItem('gb.comment-draft', '{nope')
+      mount()
+      expect(current().draft).toBeUndefined()
+    })
+
+    it('a restored non-empty draft blocks startDraft', () => {
+      keep(kept)
+      mount()
+      act(() => {
+        current().startDraft(B)
+      })
+      expect(current().draft).toEqual(kept)
+      expect(current().draftNotice).toBe(NOTICE)
+    })
+
+    it('a draft is kept only once: a remount after the first restore finds nothing', () => {
+      keep(kept)
+      const first = mount()
+      first.unmount()
+      mount()
+      expect(current().draft).toBeUndefined()
+    })
+  })
+
+  it('renders its children', () => {
+    render(
+      <CommentsProvider accession={ACC}>
+        <p>child</p>
+      </CommentsProvider>,
+    )
+    expect(screen.getByText('child')).toBeTruthy()
+  })
+})
