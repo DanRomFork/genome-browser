@@ -3,6 +3,7 @@ import type { Markers, ThreadSummary } from '../../src/api/comments'
 import type { MarkerFeature } from '../../src/comments/bridge'
 import {
   SUMMARY_CACHE_LIMIT,
+  isThreadId,
   SummaryCache,
   markerCountText,
   markerFeatures,
@@ -412,5 +413,30 @@ describe('SummaryCache', () => {
     const cache = new SummaryCache()
     cache.set(summary(1, { preview: '<b>x</b>', author: { display_name: 'A<i>', deleted: false } }))
     expect(cache.get(uuid(1))).toMatchObject({ preview: '<b>x</b>', author: { display_name: 'A<i>', deleted: false } })
+  })
+})
+
+describe('isThreadId', () => {
+  it.each([uuid(1), uuid(255).toUpperCase(), '11111111-1111-4111-8111-111111111111'])('accepts %s', (id) => {
+    expect(isThreadId(id)).toBe(true)
+  })
+
+  it.each([
+    '',
+    'x',
+    'thread:' + uuid(1),
+    ' ' + uuid(1),
+    uuid(1) + ' ',
+    `${uuid(1)}
+`,
+    uuid(1).slice(1),
+    uuid(1) + '0',
+    uuid(1).replace(/-/g, ''),
+    '../' + uuid(1),
+    uuid(1) + '/comments',
+    '00000000-0000-4000-8000-00000000000g',
+    '<script>',
+  ])('rejects %j', (id) => {
+    expect(isThreadId(id)).toBe(false)
   })
 })

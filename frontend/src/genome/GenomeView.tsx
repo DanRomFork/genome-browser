@@ -1,16 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import type { Assembly, JBrowseConfig } from '../api/catalog'
 import type { CommentsApi } from '../api/comments'
 import type { CommentsBridge } from '../comments/bridge'
+import { CommentsPanel } from '../comments/CommentsPanel'
 import { markerFeatures, SummaryCache } from '../comments/markers'
 import { createCommentsPlugin } from './commentsPlugin'
 import { debounceLocation, type LocationDebouncer } from './debounceLocation'
-import { LinearGenomeView, releaseAdapters, useViewState, visibleLocation, type ViewState } from './jbrowse'
+import { LinearGenomeView, navigateTo, releaseAdapters, useViewState, visibleLocation, type ViewState } from './jbrowse'
 import { parseLocation, type Region } from './location'
 import { viewOptions } from './viewOptions'
 
-function commentsBridge(assembly: Assembly, comments: CommentsApi, summaries: SummaryCache): CommentsBridge {
+function commentsBridge(
+  assembly: Assembly,
+  comments: CommentsApi,
+  summaries: SummaryCache,
+  openThread: (id: string) => void,
+): CommentsBridge {
   return {
     sequenceNames: () => assembly.sequences.map((s) => s.name),
     async markers(region) {
@@ -19,7 +25,7 @@ function commentsBridge(assembly: Assembly, comments: CommentsApi, summaries: Su
       return markerFeatures(result, region)
     },
     // The panel (F3.3a) and the create flows (F3.4 onwards) fill in the rest.
-    openThread: () => undefined,
+    openThread,
     hover: () => undefined,
     startDraft: () => undefined,
     annotationSetOfTrack: () => undefined,
@@ -34,22 +40,39 @@ export default function GenomeView({
   config,
   initialLocation,
   onLocationChange,
+  thread,
+  onOpenThread,
+  onCloseThread,
 }: {
   assembly: Assembly
   config: JBrowseConfig
   initialLocation: Region
   onLocationChange?: (r: Region) => void
+  /** The open thread (`?thread=`); opening and closing write the URL. */
+  thread?: string
+  onOpenThread?: (id: string) => void
+  onCloseThread?: () => void
 }) {
   // JBrowse reads onChange once, at creation, so it goes through refs to see the current props and state.
   const callback = useRef(onLocationChange)
   const stateRef = useRef<ViewState>(undefined)
   const debouncer = useRef<LocationDebouncer | undefined>(undefined)
   const { comments } = useApi()
+  // A marker click moves focus to that thread's heading once it has loaded; opening from the URL does not. The request
+  // names its thread, so it cannot fire for another thread later (Back or Forward after a failed load).
+  const [focusFor, setFocusFor] = useState<string | undefined>()
+  const openThread = (id: string) => {
+    setFocusFor(id)
+    onOpenThread?.(id)
+  }
+  const onFocused = useCallback(() => {
+    setFocusFor(undefined)
+  }, [])
   const [summaries] = useState(() => new SummaryCache())
   // JBrowse builds plugins once, so the plugin reads the current bridge through setBridge.
   const [commentsPlugin] = useState(() => {
     const created = createCommentsPlugin()
-    created.setBridge(commentsBridge(assembly, comments, summaries))
+    created.setBridge(commentsBridge(assembly, comments, summaries, openThread))
     return created
   })
 
@@ -80,7 +103,7 @@ export default function GenomeView({
   })
   // The bridge is set in a layout effect (before any child effect can start a request) and again at creation.
   useLayoutEffect(() => {
-    commentsPlugin.setBridge(commentsBridge(assembly, comments, summaries))
+    commentsPlugin.setBridge(commentsBridge(assembly, comments, summaries, openThread))
   })
   // JBrowse never frees adapters: drop the bridge and the cached adapters, which keep this whole view state alive.
   useEffect(
@@ -90,5 +113,19 @@ export default function GenomeView({
     },
     [commentsPlugin, viewState],
   )
-  return <LinearGenomeView viewState={viewState} />
+  return (
+    <div className="workspace">
+      <LinearGenomeView viewState={viewState} />
+      <CommentsPanel
+        threadId={thread}
+        accession={assembly.accession}
+        focusHeading={focusFor !== undefined && focusFor === thread}
+        onFocused={onFocused}
+        onClose={() => onCloseThread?.()}
+        onShow={(region) => {
+          navigateTo(viewState, region)
+        }}
+      />
+    </div>
+  )
 }

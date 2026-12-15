@@ -47,3 +47,32 @@ export function releaseAdapters(state: ViewState): void {
   const tracks = (state as { session?: { view?: { tracks?: { rpcSessionId: string }[] } } }).session?.view?.tracks ?? []
   for (const track of tracks) void freeAdapterResources({ sessionId: track.rpcSessionId })
 }
+
+interface AssemblyLike {
+  regions?: { refName: string; end: number }[]
+  getCanonicalRefName2(refName: string): string
+}
+
+/**
+ * Moves the view to a region (0-based, half-open), clamped to the sequence: JBrowse refuses a region that runs past
+ * the sequence's end (e.g. a padded thread span near the end). A failing navigation is ignored.
+ */
+export function navigateTo(state: ViewState, region: { refName: string; start: number; end: number }): void {
+  const s = state as {
+    session?: { view?: { assemblyNames?: string[]; navTo(query: typeof region): void } }
+    assemblyManager?: { get(name: string): AssemblyLike | undefined }
+  }
+  const view = s.session?.view
+  if (!view) return
+  const name = view.assemblyNames?.[0]
+  const assembly = name === undefined ? undefined : s.assemblyManager?.get(name)
+  const canonical = assembly?.getCanonicalRefName2(region.refName) ?? region.refName
+  const length = assembly?.regions?.find((r) => r.refName === canonical)?.end
+  const start = Math.max(0, region.start)
+  const end = length === undefined ? region.end : Math.min(region.end, length)
+  try {
+    view.navTo({ refName: region.refName, start: Math.min(start, end - 1), end })
+  } catch {
+    // an unloaded assembly or an unknown reference name: the click does nothing
+  }
+}

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { createThread, deleteComment, type CreatedThread } from '../support/comments.ts'
+import { apiAs, createThread, deleteComment, type CreatedThread } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
@@ -22,18 +22,21 @@ async function staysAbsent(absent: () => Promise<boolean>, what: string): Promis
 const markers = (page: Page) => new LinearGenomeView(page, { trackId: 'comments' })
 
 test.describe('comment markers', () => {
+  test.describe.configure({ mode: 'serial' })
   let created: CreatedThread | undefined
 
-  test.beforeEach(async ({ context, signedIn, users }) => {
-    await signedIn(users.alice)
-    created = await createThread(context.request, THREAD, HOSTILE)
+  // One thread for the whole describe: writes are rate limited (see apiAs).
+  test.beforeAll(async () => {
+    const api = await apiAs('alice')
+    created = await createThread(api, THREAD, HOSTILE)
+    await api.dispose()
   })
 
-  test.afterEach(async ({ context, signedIn, users }) => {
-    // A test may have dropped the cookies (the anonymous one): sign in again for the clean-up.
-    await signedIn(users.alice)
-    if (created) await deleteComment(context.request, created.commentId)
-    created = undefined
+  test.afterAll(async () => {
+    if (!created) return
+    const api = await apiAs('alice')
+    await deleteComment(api, created.commentId)
+    await api.dispose()
   })
 
   test('a thread is drawn on the comments track at its span, without a feature modal, and a click does no harm', async ({
@@ -53,7 +56,7 @@ test.describe('comment markers', () => {
     expect(Math.abs(marker.x - x0)).toBeLessThanOrEqual(6)
     expect(Math.abs(marker.x + marker.width - x1)).toBeLessThanOrEqual(15)
 
-    // Click it: nothing opens yet (the panel arrives with F3.3a), and JBrowse's own feature modal never does.
+    // Click it: the comments panel shows the thread, and JBrowse's own feature modal never opens.
     await page.mouse.click(await view.bpToX(1200), marker.y + marker.height / 2)
     await staysAbsent(async () => (await page.getByRole('dialog').count()) === 0, 'a dialog opened after the click')
     await staysAbsent(
@@ -61,10 +64,13 @@ test.describe('comment markers', () => {
       'JBrowse feature details opened after the click',
     )
     await staysAbsent(async () => (await page.title()) !== 'pwned', 'the title was changed by comment text')
-    // The comment text never appears in the page, and nothing was injected from it.
+    // The hostile body is in the panel as literal text, and nothing was injected from it.
+    const panel = page.getByRole('complementary', { name: 'Comments' })
+    await expect(panel.locator('.comment-body')).toHaveText(HOSTILE)
     await staysAbsent(
-      async () => (await page.getByText('pwned').count()) === 0 && (await page.locator('img[src="x"]').count()) === 0,
-      'comment text reached the DOM',
+      async () =>
+        (await page.locator('img[src="x"]').count()) === 0 && (await panel.locator('.comment-body *').count()) === 0,
+      'comment text became markup',
     )
     await page.waitForLoadState('load')
     expect(pageProblems).toEqual([])

@@ -6,6 +6,7 @@ import { getEnv } from '@jbrowse/mobx-state-tree'
 import { render } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { SessionProvider } from '../../src/account/SessionContext'
 import { ApiProvider, type Api } from '../../src/api/ApiContext'
 import type { Assembly, JBrowseConfig } from '../../src/api/catalog'
 import GenomeView from '../../src/genome/GenomeView'
@@ -67,7 +68,9 @@ function api(): { api: Api; getMarkers: ReturnType<typeof vi.fn> } {
 
 const element = (a: Api) => (
   <ApiProvider api={a}>
-    <GenomeView assembly={assembly} config={config} initialLocation={{ refName: 'ctgA', start: 0, end: 1000 }} />
+    <SessionProvider>
+      <GenomeView assembly={assembly} config={config} initialLocation={{ refName: 'ctgA', start: 0, end: 1000 }} />
+    </SessionProvider>
   </ApiProvider>
 )
 

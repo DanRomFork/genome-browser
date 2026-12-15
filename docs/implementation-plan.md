@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). Next: F3.1 (F3 in execution order as listed).
+**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). F3: F3.1, F3.2a, F3.2b and F3.3a done. Next: F3.3b (F3 in execution order as listed).
 
 ## How the work runs
 
@@ -215,7 +215,7 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **F3.1** API seam: a `CommentsApi` interface injected through React context.
 - **F3.2a** Marker data (pure): bins and labels from `getMarkers`.
 - **F3.2b** Marker track plugin: a JBrowse plugin and adapter (`genome/commentsPlugin.ts`); markers show the server's `feature_label` and the comment count. No user text ever enters a JBrowse feature (JBrowse renders tooltips as HTML and auto-links).
-- **F3.3a** Own side panel (D30), read-only thread view: a right column (~24rem), always visible.
+- **F3.3a** Own side panel (D30, D40), read-only thread view: a right column (~24rem), always visible. The thread is fetched again when the id or the viewer changes; the refetch after writes (`threadVersion`) and the comments context that holds it come with the first write, F3.4b.
 - **F3.3b** "Comments in view" list in the panel when no thread is open (the keyboard path to markers).
 - **F3.7** Permalink route `/t/{id}`: redirects to `/?assembly=…&loc=…&thread=…`; the open thread lives in the URL, Back closes it.
 - **F3.9** Hover preview, rendered as a plain React text node (never as HTML or through a linkifier: a preview can hold raw HTML and link text verbatim, §4.4).

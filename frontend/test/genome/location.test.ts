@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { components } from '../../src/api/schema'
-import { defaultLocation, formatLocation, parseLocation, resolveLocation, type Region } from '../../src/genome/location'
+import {
+  defaultLocation,
+  displayLocation,
+  formatLocation,
+  paddedRegion,
+  parseLocation,
+  resolveLocation,
+  type Region,
+} from '../../src/genome/location'
 
 type Sequence = components['schemas']['Sequence']
 
@@ -145,5 +153,80 @@ describe('defaultLocation', () => {
 
   it('throws on an empty list', () => {
     expect(() => defaultLocation([])).toThrow()
+  })
+})
+
+describe('displayLocation', () => {
+  it('is 1-based inclusive with thousands separators', () => {
+    expect(displayLocation({ refName: 'NC_000001.1', start: 1200, end: 1400 })).toBe('NC_000001.1:1,201..1,400')
+  })
+
+  it.each([
+    [{ refName: 's', start: 0, end: 1 }, 's:1..1'],
+    [{ refName: 's', start: 0, end: 999 }, 's:1..999'],
+    [{ refName: 's', start: 999, end: 1000 }, 's:1,000..1,000'],
+    [{ refName: 's', start: 999_999, end: 1_000_000 }, 's:1,000,000..1,000,000'],
+    [{ refName: 'a:b', start: 4, end: 9 }, 'a:b:5..9'],
+  ])('%j', (region, text) => {
+    expect(displayLocation(region)).toBe(text)
+  })
+})
+
+describe('paddedRegion', () => {
+  const r = (start: number, end: number) => ({ refName: 'NC_000001.1', start, end })
+
+  it('pads by the span length on each side when that gives at least 1,000 bp in total', () => {
+    expect(paddedRegion(r(2000, 2400))).toEqual(r(1600, 2800))
+    expect(paddedRegion(r(5000, 6000))).toEqual(r(4000, 7000))
+  })
+
+  it('a 1 bp span becomes at least 1,000 bp in total', () => {
+    const p = paddedRegion(r(5000, 5001))
+    expect(p.end - p.start).toBeGreaterThanOrEqual(1000)
+    expect(p.start).toBeLessThan(5000)
+    expect(p.end).toBeGreaterThan(5001)
+    // symmetric around the span
+    expect(5000 - p.start).toBe(p.end - 5001)
+  })
+
+  it('short spans are padded up to 1,000 bp in total', () => {
+    for (const length of [1, 2, 10, 100, 499, 500]) {
+      const p = paddedRegion(r(10_000, 10_000 + length))
+      expect(p.end - p.start).toBeGreaterThanOrEqual(1000)
+      expect(p.start).toBeLessThanOrEqual(10_000)
+      expect(p.end).toBeGreaterThanOrEqual(10_000 + length)
+    }
+  })
+
+  it('the start is clamped at 0 and never negative', () => {
+    expect(paddedRegion(r(0, 100)).start).toBe(0)
+    expect(paddedRegion(r(10, 20)).start).toBe(0)
+    expect(paddedRegion(r(300, 400)).start).toBeGreaterThanOrEqual(0)
+  })
+
+  it('keeps the refName and always contains the span', () => {
+    for (const [s, e] of [
+      [0, 1],
+      [0, 50_000],
+      [123, 124],
+      [999_000, 1_000_000],
+    ] as const) {
+      const p = paddedRegion(r(s, e))
+      expect(p.refName).toBe('NC_000001.1')
+      expect(p.start).toBeLessThanOrEqual(s)
+      expect(p.end).toBeGreaterThanOrEqual(e)
+    }
+  })
+
+  it('a whole-sequence span still grows (the end is not clamped here, resolveLocation clamps it)', () => {
+    expect(paddedRegion(r(0, 5000)).end).toBe(10_000)
+  })
+
+  it('its end can run past the sequence end; resolveLocation clamps it for the page', () => {
+    const seqs: Sequence[] = [{ name: 'NC_000001.1', length: 5000, aliases: [] }]
+    const padded = paddedRegion(r(4900, 5000))
+    expect(padded.end).toBeGreaterThan(5000)
+    const resolved = resolveLocation(padded, seqs)
+    expect(resolved).toEqual({ refName: 'NC_000001.1', start: padded.start, end: 5000 })
   })
 })

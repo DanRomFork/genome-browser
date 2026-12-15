@@ -16,10 +16,16 @@ export function AssemblyView({
   assembly,
   initialLocation,
   onLocationChange,
+  thread,
+  onOpenThread,
+  onCloseThread,
 }: {
   assembly: Assembly
   initialLocation: Region
   onLocationChange?: (r: Region) => void
+  thread?: string
+  onOpenThread?: (id: string) => void
+  onCloseThread?: () => void
 }) {
   const { catalog } = useApi()
   const accession = assembly.accession
@@ -77,6 +83,9 @@ export function AssemblyView({
           config={config.value}
           initialLocation={initialLocation}
           onLocationChange={onLocationChange}
+          thread={thread}
+          onOpenThread={onOpenThread}
+          onCloseThread={onCloseThread}
         />
       </Suspense>
     </ErrorBoundary>

@@ -6,6 +6,10 @@ const THREAD_PREFIX = 'thread:'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BIN_ID = /^bin:(.+):(\d+):(\d+)$/
 
+export function isThreadId(id: string): boolean {
+  return UUID.test(id)
+}
+
 export type MarkerId =
   { kind: 'thread'; threadId: string } | { kind: 'bin'; refName: string; start: number; end: number }
 

@@ -45,3 +45,16 @@ export function defaultLocation(seqs: Sequence[]): Region {
   const first = seqs[0]
   return { refName: first.name, start: 0, end: Math.min(first.length, DEFAULT_WIDTH) }
 }
+
+/** The 1-based inclusive text form with thousands separators, for display only (`NC_000001.1:1,201..1,400`). */
+export function displayLocation(r: Region): string {
+  const grouped = (n: number) => n.toLocaleString('en-US')
+  return `${r.refName}:${grouped(r.start + 1)}..${grouped(r.end)}`
+}
+
+/** The span plus its own length on each side, at least 1,000 bp in total; the start is clamped at 0, the end is not (navigateTo and resolveLocation clamp it to the sequence). */
+export function paddedRegion(r: Region): Region {
+  const length = r.end - r.start
+  const pad = Math.max(length, Math.ceil((1000 - length) / 2))
+  return { refName: r.refName, start: Math.max(0, r.start - pad), end: r.end + pad }
+}

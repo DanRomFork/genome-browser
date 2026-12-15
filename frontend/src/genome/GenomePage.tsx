@@ -48,6 +48,20 @@ export default function GenomePage() {
     )
   }
 
+  // Push, not replace: Back closes the thread. Other parameters and location.state are kept.
+  const setThread = (id: string | undefined) => {
+    if (id !== undefined && id === params.get('thread')) return // already open: no duplicate history entry
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (id === undefined) next.delete('thread')
+        else next.set('thread', id)
+        return next
+      },
+      { state: location.state as unknown },
+    )
+  }
+
   return (
     <>
       {/* Push, not replace: switching genome is a navigation Back should undo. Setting only `assembly` drops `loc`. */}
@@ -62,9 +76,17 @@ export default function GenomePage() {
         key={assembly.accession}
         assembly={assembly}
         loc={params.get('loc')}
+        thread={params.get('thread') ?? undefined}
+        onOpenThread={(id) => {
+          setThread(id)
+        }}
+        onCloseThread={() => {
+          setThread(undefined)
+        }}
         onLocationChange={(region) => {
           // The view owns its location: this only mirrors it into the URL (replace: panning adds no history entries).
-          // Other query parameters are kept.
+          // Other query parameters are kept. Known limitation, as with the switcher: after panning with a thread open,
+          // Back restores the pre-thread entry's loc while the view stays put, so the URL's loc is stale until the next pan.
           const loc = formatLocation(region)
           if (loc === params.get('loc')) return
           setParams(
@@ -86,10 +108,16 @@ export default function GenomePage() {
 function AssemblyPage({
   assembly,
   loc,
+  thread,
+  onOpenThread,
+  onCloseThread,
   onLocationChange,
 }: {
   assembly: Assembly
   loc: string | null
+  thread: string | undefined
+  onOpenThread: (id: string) => void
+  onCloseThread: () => void
   onLocationChange: (r: Region) => void
 }) {
   // The view and the notice are about the location the page opened with (keyed by accession), not the URL as the
@@ -122,6 +150,9 @@ function AssemblyPage({
           assembly={assembly}
           initialLocation={location}
           onLocationChange={onLocationChange}
+          thread={thread}
+          onOpenThread={onOpenThread}
+          onCloseThread={onCloseThread}
         />
       </section>
     </>

@@ -13,18 +13,38 @@ import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 // GenomePage is under test, not the view: a stand-in that shows what it was given and counts mounts.
 const mounts: string[] = []
-const views: { accession: string; initialLocation: Region; onLocationChange?: (r: Region) => void }[] = []
+const views: {
+  accession: string
+  initialLocation: Region
+  onLocationChange?: (r: Region) => void
+  thread?: string
+  onOpenThread?: (id: string) => void
+  onCloseThread?: () => void
+}[] = []
 vi.mock('../../src/genome/AssemblyView', () => ({
   AssemblyView: ({
     assembly,
     initialLocation,
     onLocationChange,
+    thread,
+    onOpenThread,
+    onCloseThread,
   }: {
     assembly: Assembly
     initialLocation: Region
     onLocationChange?: (r: Region) => void
+    thread?: string
+    onOpenThread?: (id: string) => void
+    onCloseThread?: () => void
   }) => {
-    views.push({ accession: assembly.accession, initialLocation, onLocationChange })
+    views.push({
+      accession: assembly.accession,
+      initialLocation,
+      onLocationChange,
+      thread,
+      onOpenThread,
+      onCloseThread,
+    })
     useEffect(() => {
       mounts.push(assembly.accession)
     }, [assembly.accession])
@@ -403,6 +423,108 @@ describe('GenomePage', () => {
       })
       expect(url()).toContain('loc=NC_000001.1')
       expect(screen.getByTestId('state').textContent).toBe('{"notice":"Your account has been deleted."}')
+    })
+
+    describe('the open thread (?thread=)', () => {
+      const T1 = '11111111-1111-4111-8111-111111111111'
+      const T2 = '22222222-2222-4222-8222-222222222222'
+      const open = (id: string) => {
+        act(() => {
+          views.at(-1)?.onOpenThread?.(id)
+        })
+      }
+      const close = () => {
+        act(() => {
+          views.at(-1)?.onCloseThread?.()
+        })
+      }
+      const thread = () => views.at(-1)?.thread
+
+      it('is passed through to the view', async () => {
+        setup(`/?assembly=GCF_000000001.1&thread=${T1}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        expect(thread()).toBe(T1)
+      })
+
+      it('is undefined without the parameter', async () => {
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        expect(thread()).toBeUndefined()
+      })
+
+      it('opening writes ?thread= and the view receives it', async () => {
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        open(T1)
+        expect(url()).toContain(`thread=${T1}`)
+        expect(thread()).toBe(T1)
+      })
+
+      it('opening pushes, so Back closes the thread; closing pushes too, so Back reopens it', async () => {
+        const user = userEvent.setup()
+        setup('/?assembly=GCF_000000001.1')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        open(T1)
+        expect(thread()).toBe(T1)
+        await user.click(screen.getByRole('button', { name: 'back' }))
+        expect(url()).toBe('/?assembly=GCF_000000001.1')
+        expect(thread()).toBeUndefined()
+        open(T1)
+        close()
+        expect(url()).not.toContain('thread=')
+        await user.click(screen.getByRole('button', { name: 'back' }))
+        expect(thread()).toBe(T1)
+      })
+
+      it('opening another thread replaces the id (one push) and keeps the other parameters', async () => {
+        setup(`/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500&x=1&thread=${T1}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        open(T2)
+        const params = new URLSearchParams(url().split('?')[1])
+        expect(params.get('thread')).toBe(T2)
+        expect(params.get('assembly')).toBe('GCF_000000001.1')
+        expect(params.get('loc')).toBe('NC_000001.1:100..500')
+        expect(params.get('x')).toBe('1')
+      })
+
+      it('closing removes only thread and keeps the rest', async () => {
+        setup(`/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500&x=1&thread=${T1}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        close()
+        const params = new URLSearchParams(url().split('?')[1])
+        expect(params.has('thread')).toBe(false)
+        expect(params.get('loc')).toBe('NC_000001.1:100..500')
+        expect(params.get('x')).toBe('1')
+      })
+
+      it('keeps location.state when opening and closing', async () => {
+        setup('/', [{ pathname: '/', state: { notice: 'kept' } }])
+        await screen.findByText(/GCF_000000001\.1 at /)
+        open(T1)
+        expect(screen.getByTestId('state').textContent).toBe('{"notice":"kept"}')
+        close()
+        expect(screen.getByTestId('state').textContent).toBe('{"notice":"kept"}')
+      })
+
+      it('the view reporting a region keeps the open thread', async () => {
+        setup(`/?assembly=GCF_000000001.1&thread=${T1}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        expect(url()).toContain(`thread=${T1}`)
+        expect(url()).toContain('loc=NC_000001.1')
+      })
+
+      it('the genome switcher drops the thread', async () => {
+        const user = userEvent.setup()
+        setup(`/?assembly=GCF_000000001.1&loc=NC_000001.1:1..10&thread=${T1}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Genome' }), 'GCF_000000002.1')
+        await screen.findByText(/GCF_000000002\.1 at /)
+        expect(url()).toBe('/?assembly=GCF_000000002.1')
+        expect(thread()).toBeUndefined()
+      })
     })
 
     it('does not write when the loc is unchanged', async () => {
