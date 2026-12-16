@@ -142,7 +142,15 @@ export class LinearGenomeView {
     // new region (old blocks gone) and is done drawing.
     await expect
       .poll(async () => {
-        const { start, end } = await this.region()
+        // The location box is empty while the view starts up (Firefox shows overlays a moment before it fills): not
+        // ready yet, so poll again instead of failing.
+        let region: Region
+        try {
+          region = await this.region()
+        } catch {
+          return false
+        }
+        const { start, end } = region
         const ids = await this.page.evaluate(() =>
           Array.from(document.querySelectorAll('[data-testid^="prerendered_canvas_"]')).map(
             (e) => e.getAttribute('data-testid') ?? '',
