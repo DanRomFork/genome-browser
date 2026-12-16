@@ -10,6 +10,7 @@ const draft: Draft = {
   target: { kind: 'range', region: { refName: 'NC_000001.1', start: 10, end: 20 } },
   id: '11111111-1111-4111-8111-111111111111',
   body: 'line one\nline <b>two</b>',
+  location: 'NC_000001.1:11..20',
 }
 
 afterEach(() => {
@@ -35,6 +36,23 @@ describe('draftStore', () => {
     }
     keep(feature)
     expect(take(ACC)).toEqual(feature)
+  })
+
+  it('round-trips a range draft with typed text and no region yet', () => {
+    const typed: Draft = { ...draft, target: { kind: 'range' }, location: ' chr1:5..9 ' }
+    keep(typed)
+    expect(take(ACC)).toEqual(typed)
+  })
+
+  it('round-trips an empty location', () => {
+    const empty: Draft = { ...draft, target: { kind: 'range' }, location: '' }
+    keep(empty)
+    expect(take(ACC)).toEqual(empty)
+  })
+
+  it('a draft stored before the location field existed is dropped', () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ ...draft, location: undefined, savedAt: Date.now() }))
+    expect(take(ACC)).toBeUndefined()
   })
 
   it('take removes the draft: a second take finds nothing', () => {
@@ -79,7 +97,22 @@ describe('draftStore', () => {
         'unknown target kind',
         JSON.stringify({ ...draft, savedAt: Date.now(), target: { kind: 'x', region: draft.target.region } }),
       ],
-      ['missing region', JSON.stringify({ ...draft, savedAt: Date.now(), target: { kind: 'range' } })],
+      [
+        'feature without a region',
+        JSON.stringify({
+          ...draft,
+          savedAt: Date.now(),
+          target: { kind: 'feature', claim: { annotationSetId: 's', featureId: 'f', part: 'exon' } },
+        }),
+      ],
+      ['range region null', JSON.stringify({ ...draft, savedAt: Date.now(), target: { kind: 'range', region: null } })],
+      [
+        'range region a string',
+        JSON.stringify({ ...draft, savedAt: Date.now(), target: { kind: 'range', region: 'x' } }),
+      ],
+      ['missing location', JSON.stringify({ ...draft, savedAt: Date.now(), location: undefined })],
+      ['location a number', JSON.stringify({ ...draft, savedAt: Date.now(), location: 7 })],
+      ['location null', JSON.stringify({ ...draft, savedAt: Date.now(), location: null })],
       [
         'region start a string',
         JSON.stringify({

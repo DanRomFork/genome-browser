@@ -2,6 +2,7 @@ import { request, type APIRequestContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { baseURL } from './base-url.ts'
+import { createInvite } from './invites.ts'
 import { usersFile } from './stack.ts'
 
 export interface CreatedThread {
@@ -64,8 +65,9 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  * gene). Headroom for one project: alice 13, bob 14. For three projects on one stack: alice 21 (one over the limit,
  * so a shared three-project run of everything fails at alice's last write), bob 18 (2 left).
  *
- * New writing specs should not draw on alice or bob: use a fresh invited user (design section 6, `throwawayUser()`:
- * an invite from the CLI, then POST /signup), whose budget is its own.
+ * New writing specs should not draw on alice or bob: use a fresh invited user (`throwawayUser()` below), whose budget
+ * is its own. The coordinate-entry specs in comments-create.spec.ts do (one throwaway user per project run, so they
+ * add nothing to the counts above).
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }
@@ -76,4 +78,52 @@ export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
     ignoreHTTPSErrors: true,
     extraHTTPHeaders: { Cookie: `gb_session=${user.session}` },
   })
+}
+
+export interface ThrowawayUser {
+  email: string
+  display_name: string
+  password: string
+  /** The `gb_session` cookie value; the same shape as a seeded user, so `signedIn(user)` signs the page in by cookie. */
+  session: string
+  /** An API client signed in as this user (Cookie and Origin set). Dispose it when done. */
+  api: APIRequestContext
+}
+
+const SESSION_COOKIE = /(?:^|\s)gb_session=([^;]+)/
+
+/**
+ * A new account for one spec: an invite from the CLI (as invites.ts does, several seconds, so set a long test timeout),
+ * then POST /signup, which returns the session cookie in Set-Cookie. It never touches /login, which nginx rate limits.
+ */
+export async function throwawayUser(label = 'throwaway'): Promise<ThrowawayUser> {
+  const origin = new URL(baseURL).origin
+  const unique = `${String(Date.now())}${Math.random().toString(36).slice(2, 8)}`
+  const email = `${label}-${unique}@e2e.test`
+  const display_name = 'Throwaway User'
+  const password = 'a long e2e passphrase'
+  const token = createInvite(email)
+  const signup = await request.newContext({ baseURL, ignoreHTTPSErrors: true })
+  let session: string | undefined
+  try {
+    const response = await signup.post('/api/v1/signup', {
+      data: { invite_token: token, email, display_name, password, accept_terms: true },
+      headers: { Origin: origin },
+    })
+    if (response.status() !== 201) throw new Error(`signup: ${String(response.status())} ${await response.text()}`)
+    session = response
+      .headersArray()
+      .filter((h) => h.name.toLowerCase() === 'set-cookie')
+      .map((h) => SESSION_COOKIE.exec(h.value)?.[1])
+      .find((v) => v !== undefined)
+  } finally {
+    await signup.dispose()
+  }
+  if (!session) throw new Error('signup: no gb_session cookie in Set-Cookie')
+  const api = await request.newContext({
+    baseURL,
+    ignoreHTTPSErrors: true,
+    extraHTTPHeaders: { Cookie: `gb_session=${session}`, Origin: origin },
+  })
+  return { email, display_name, password, session, api }
 }

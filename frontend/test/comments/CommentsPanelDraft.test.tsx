@@ -45,6 +45,7 @@ function renderPanel(threadId: string | undefined, getThread = vi.fn(() => new P
             <CommentsPanel
               threadId={threadId}
               accession={ACC}
+              sequences={[{ name: 'NC_000001.1', length: 5000, aliases: ['1'] }]}
               region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
               focusHeading={false}
               onFocused={() => undefined}
@@ -107,7 +108,7 @@ describe('CommentsPanel with a draft', () => {
   })
 
   it('a draft kept before sign-in appears in the panel on mount', async () => {
-    keep({ accession: ACC, target: RANGE, id: T1, body: 'from before' })
+    keep({ accession: ACC, target: RANGE, id: T1, body: 'from before', location: 'NC_000001.1:1..10' })
     renderPanel(undefined)
     await waitFor(() => {
       expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Comment' }).value).toBe('from before')

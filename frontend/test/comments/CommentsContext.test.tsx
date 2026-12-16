@@ -72,7 +72,7 @@ describe('CommentsProvider', () => {
     act(() => {
       current().startDraft(A)
     })
-    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: '' })
+    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: '', location: 'NC_000001.1:2..5' })
   })
 
   it('updateDraft changes the body and the id independently, leaving the rest', () => {
@@ -83,11 +83,23 @@ describe('CommentsProvider', () => {
     act(() => {
       current().updateDraft({ body: 'hi' })
     })
-    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'hi' })
+    expect(current().draft).toEqual({
+      accession: ACC,
+      target: A,
+      id: uuid(1),
+      body: 'hi',
+      location: 'NC_000001.1:2..5',
+    })
     act(() => {
       current().updateDraft({ id: 'new-id' })
     })
-    expect(current().draft).toEqual({ accession: ACC, target: A, id: 'new-id', body: 'hi' })
+    expect(current().draft).toEqual({
+      accession: ACC,
+      target: A,
+      id: 'new-id',
+      body: 'hi',
+      location: 'NC_000001.1:2..5',
+    })
     act(() => {
       current().updateDraft({ body: 'bye', id: 'x' })
     })
@@ -114,7 +126,13 @@ describe('CommentsProvider', () => {
     act(() => {
       current().startDraft(B)
     })
-    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'writing' })
+    expect(current().draft).toEqual({
+      accession: ACC,
+      target: A,
+      id: uuid(1),
+      body: 'writing',
+      location: 'NC_000001.1:2..5',
+    })
     expect(current().draftNotice).toBe(NOTICE)
   })
 
@@ -145,7 +163,13 @@ describe('CommentsProvider', () => {
     act(() => {
       current().startDraft(B)
     })
-    expect(current().draft).toEqual({ accession: ACC, target: B, id: uuid(2), body: '' })
+    expect(current().draft).toEqual({
+      accession: ACC,
+      target: B,
+      id: uuid(2),
+      body: '',
+      location: 'NC_000002.1:11..20',
+    })
     expect(current().draftNotice).toBeUndefined()
   })
 
@@ -200,7 +224,7 @@ describe('CommentsProvider', () => {
   })
 
   describe('restoring a kept draft on mount', () => {
-    const kept = { accession: ACC, target: A, id: uuid(40), body: 'came back' }
+    const kept = { accession: ACC, target: A, id: uuid(40), body: 'came back', location: 'NC_000001.1:1..10' }
 
     it('restores it, exactly, and empties the slot', () => {
       keep(kept)
@@ -328,7 +352,13 @@ describe('CommentsProvider', () => {
       act(() => {
         current().refresh()
       })
-      expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: 'typing' })
+      expect(current().draft).toEqual({
+        accession: ACC,
+        target: A,
+        id: uuid(1),
+        body: 'typing',
+        location: 'NC_000001.1:2..5',
+      })
     })
 
     it('after the provider unmounted: the cache is cleared, but no track reload and no throw', () => {

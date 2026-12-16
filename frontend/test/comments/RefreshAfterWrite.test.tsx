@@ -19,6 +19,7 @@ import { fakeAccounts, fakeComments } from '../support/fakeApi'
 const ACC = 'GCF_000000001.1'
 const T1 = '11111111-1111-4111-8111-111111111111'
 const NEW = '22222222-2222-4222-8222-222222222222'
+const SEQS = [{ name: 'NC_000001.1', length: 5000, aliases: ['1'] }]
 const REGION = { refName: 'NC_000001.1', start: 0, end: 5000 }
 
 function summary(n: number): ThreadSummary {
@@ -75,7 +76,7 @@ function Tools() {
       >
         start
       </button>
-      {draft !== undefined && <NewThreadForm draft={draft} onOpenThread={onOpenThread} />}
+      {draft !== undefined && <NewThreadForm draft={draft} sequences={SEQS} onOpenThread={onOpenThread} />}
     </>
   )
 }

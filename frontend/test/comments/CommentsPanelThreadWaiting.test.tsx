@@ -70,6 +70,7 @@ function renderPanel(threadId: string | undefined, getSession: () => Promise<typ
             <CommentsPanel
               threadId={threadId}
               accession={ACC}
+              sequences={[{ name: 'NC_000001.1', length: 5000, aliases: ['1'] }]}
               region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
               focusHeading={false}
               onFocused={() => undefined}

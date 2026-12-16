@@ -84,6 +84,7 @@ function renderPanel(getThread: CommentsApi['getThread'], props: Props = {}) {
             <CommentsPanel
               threadId={'threadId' in p ? p.threadId : T1}
               accession={p.accession ?? ASSEMBLY}
+              sequences={[{ name: 'NC_000001.1', length: 5000, aliases: ['1'] }]}
               region={{ refName: 'NC_000001.1', start: 0, end: 5000 }}
               onOpenThread={onOpenThread}
               focusHeading={p.focusHeading ?? false}

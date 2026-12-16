@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.45 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.46 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.46:**
+- F3.8: a "New comment…" button in the Comments panel opens the form with a Location field (`ref:start..end`, `ref:start-end`, or `ref:pos` for one base; 1-based, commas allowed, aliases resolve to the canonical name). It is checked as the server does (a known sequence, 1 ≤ start ≤ end ≤ its length) before anything is sent, with a message naming the problem. The rubber band fills the same field. Editing the location after a failed post takes a new client id, as editing the text does.
 
 **Changes in v0.45:**
 - F3.5: right-clicking a feature on an annotation track adds "Comment on this exon / intron / transcript / gene" after JBrowse's own items. The menu offers only claims the server accepts (D37): a transcript is a feature with a parent and exon children; a gene is a top-level feature of a type the server indexes; exon and intron need exon children and a strand, and come from the clicked base (`pxToBp` on the right-click's offset in the tracks area) against the de-duplicated, sorted exons, an intron being the gap between consecutive exons. GFF ids outside `[!-~]{1,255}` get no items. A keyboard-opened menu has no click point and offers only the transcript or gene. The form shows the claim (part, GFF id, location); the label comes from the server after posting.

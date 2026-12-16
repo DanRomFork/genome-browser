@@ -25,7 +25,7 @@ export interface FeatureClaim {
 }
 
 export type DraftTarget =
-  { kind: 'range'; region: Region } | { kind: 'feature'; region: Region; claim: FeatureClaim; featureName?: string }
+  { kind: 'range'; region?: Region } | { kind: 'feature'; region: Region; claim: FeatureClaim; featureName?: string }
 
 /** The only contract between the JBrowse plugin and React. */
 export interface CommentsBridge {

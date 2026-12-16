@@ -225,6 +225,7 @@ export default function GenomeView({
         <CommentsPanel
           threadId={thread}
           accession={assembly.accession}
+          sequences={assembly.sequences}
           region={region}
           focusHeading={focusFor !== undefined && focusFor === thread}
           onFocused={onFocused}

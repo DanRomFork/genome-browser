@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { apiAs, deleteComment } from '../support/comments.ts'
+import { apiAs, deleteComment, throwawayUser, type ThrowawayUser } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
@@ -284,5 +284,139 @@ test.describe('commenting on a feature', () => {
     await expect(view.menuItem(/^Comment on this (exon|intron|transcript)$/)).toHaveCount(0)
     const heading = await post(page, 'Comment on this gene', /^gene · gene-LOC900001 · NC_000001\.1:201\.\.1,400$/)
     expect(heading).toBe('gene orxA')
+  })
+})
+
+// Coordinate entry: "New comment…" opens an empty form whose Location field takes the range. The posts are a fresh
+// user's (throwawayUser), so alice's and bob's hourly budgets (see apiAs) are untouched; one user serves the whole
+// describe. The range is 1,201..1,400 on NC_000002.1, between the rubber-band thread (1,501..1,800) and the start of
+// the view; every test deletes what it made.
+const TYPED = { text: `${SEQUENCE}:1,201-1,400`, shown: `${SEQUENCE}:1,201..1,400`, start: 1200, end: 1400 }
+
+test.describe('coordinate entry', () => {
+  test.setTimeout(120_000)
+  let author: ThrowawayUser
+  const attempted = new Set<string>()
+
+  test.beforeAll(async () => {
+    test.setTimeout(120_000)
+    author = await throwawayUser('dialog')
+  })
+
+  test.afterAll(async () => {
+    await author.api.dispose()
+  })
+
+  test.beforeEach(({ page }) => {
+    attempted.clear()
+    page.on('request', (request) => {
+      const id = /\/api\/v1\/threads\/([0-9a-f-]{36})$/.exec(new URL(request.url()).pathname)?.[1]
+      if (id && request.method() === 'PUT') attempted.add(id)
+    })
+  })
+
+  test.afterEach(async () => {
+    for (const id of attempted) {
+      const response = await author.api.get(`/api/v1/threads/${id}`)
+      if (!response.ok()) continue
+      const thread = (await response.json()) as { comments: { id: string }[] }
+      for (const comment of thread.comments) await deleteComment(author.api, comment.id)
+    }
+    attempted.clear()
+  })
+
+  test('New comment…, type the location, post: the heading shows the resolved range and a marker appears', async ({
+    page,
+    signedIn,
+    pageProblems,
+  }) => {
+    await signedIn(author)
+    await page.goto(URL_AT)
+    const panel = panelOf(page)
+    await expect(markers(page).locationBox).toHaveValue(/\.\./)
+    await panel.getByRole('button', { name: /^New comment/ }).click()
+
+    // An empty form, with the cursor in Location.
+    const location = panel.getByRole('textbox', { name: 'Location' })
+    await expect(panel.getByRole('heading', { name: 'New comment', exact: true })).toBeVisible()
+    await expect(location).toHaveValue('')
+    await expect(location).toBeFocused()
+    await expect(panel.getByRole('button', { name: /^New comment/ })).toHaveCount(0)
+
+    // The heading follows the typed text; commas and a dash are fine.
+    await location.fill(TYPED.text)
+    await expect(panel.getByRole('heading', { name: `Comment on ${TYPED.shown}`, exact: true })).toBeVisible()
+    await panel.getByRole('textbox', { name: 'Comment' }).fill('Typed in by coordinates.')
+    await panel.getByRole('button', { name: 'Post' }).click()
+
+    await expect.poll(() => threadParam(page)).not.toBeNull()
+    await expect(panel.getByRole('heading', { level: 4 })).toHaveText(`Comment on ${TYPED.shown}`)
+    await expect(panel.locator('.comment-body')).toHaveText(['Typed in by coordinates.'])
+
+    // Stored 0-based, half-open.
+    const stored = (await (await author.api.get(`/api/v1/threads/${threadParam(page) ?? ''}`)).json()) as {
+      sequence: string
+      start: number
+      end: number
+    }
+    expect(stored).toMatchObject({ sequence: SEQUENCE, start: TYPED.start, end: TYPED.end })
+
+    const view = markers(page)
+    await view.waitForFeatures()
+    await view.waitForBlocks()
+    expect((await view.rowsAt(1300)).length).toBeGreaterThan(0)
+    expect(pageProblems.filter((p) => !(p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')))).toEqual([])
+  })
+
+  test('a bad location shows an inline error, sends nothing, and can be fixed in place', async ({ page, signedIn }) => {
+    await signedIn(author)
+    await page.goto(URL_AT)
+    const panel = panelOf(page)
+    await expect(markers(page).locationBox).toHaveValue(/\.\./)
+    await panel.getByRole('button', { name: /^New comment/ }).click()
+    const location = panel.getByRole('textbox', { name: 'Location' })
+    const comment = panel.getByRole('textbox', { name: 'Comment' })
+    await comment.fill('Not posted yet.')
+
+    const tries: [string, string][] = [
+      ['nonsense', 'Enter a location like NC_000001.1:1,201..1,400.'],
+      ['chrNope:1..10', 'There is no sequence named chrNope in this assembly.'],
+      [`${SEQUENCE}:0..10`, 'Positions start at 1.'],
+      [`${SEQUENCE}:20..10`, 'The start must not be after the end.'],
+      [`${SEQUENCE}:1..3,001`, `${SEQUENCE} is 3,000 bp long.`],
+    ]
+    for (const [text, message] of tries) {
+      await location.fill(text)
+      await panel.getByRole('button', { name: 'Post' }).click()
+      await expect(panel.getByText(message, { exact: true })).toBeVisible()
+      await expect(location).toHaveAttribute('aria-invalid', 'true')
+      await expect(location).toBeFocused()
+    }
+    expect(attempted.size).toBe(0)
+    expect(threadParam(page)).toBeNull()
+
+    // Typing clears the message; Cancel leaves nothing behind.
+    await location.fill(TYPED.text)
+    await expect(location).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(panel.locator('.field-error')).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Cancel' }).click()
+    await expect(location).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: /^New comment/ })).toBeVisible()
+    expect(attempted.size).toBe(0)
+  })
+
+  test('the rubber band fills the same field, which stays editable', async ({ page, signedIn }) => {
+    await signedIn(author)
+    await page.goto(URL_AT)
+    const panel = panelOf(page)
+    await commentOnRange(page)
+    const location = panel.getByRole('textbox', { name: 'Location' })
+    await expect(location).toHaveValue(new RegExp(`^${SEQUENCE}:[\\d,]+\\.\\.[\\d,]+$`))
+    const heading = panel.getByRole('heading', { level: 4 })
+    await expect(heading).toHaveText(`Comment on ${await location.inputValue()}`)
+    await location.fill(TYPED.text)
+    await expect(heading).toHaveText(`Comment on ${TYPED.shown}`)
+    await panel.getByRole('button', { name: 'Cancel' }).click()
+    expect(attempted.size).toBe(0)
   })
 })

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -27,6 +27,10 @@ const FEATURE: DraftTarget = {
   featureName: 'orxA',
 }
 const OTHER: DraftTarget = { kind: 'range', region: { refName: 'NC_000002.1', start: 5, end: 9 } }
+const SEQS = [
+  { name: 'NC_000001.1', length: 5000, aliases: ['1', 'chr1'] },
+  { name: 'NC_000002.1', length: 10_000, aliases: ['2'] },
+]
 const HERE = '/?assembly=GCF_000000001.1&loc=NC_000001.1%3A1201..1400'
 const NOTICE = 'Post or cancel your comment first.'
 
@@ -92,7 +96,7 @@ function Host({ onOpenThread }: { onOpenThread: (id: string) => void }) {
       >
         start other
       </button>
-      {draft !== undefined && <NewThreadForm draft={draft} onOpenThread={onOpenThread} />}
+      {draft !== undefined && <NewThreadForm draft={draft} sequences={SEQS} onOpenThread={onOpenThread} />}
     </>
   )
 }
@@ -426,7 +430,7 @@ describe('the form when signed in', () => {
       await postAndSettle(user, () => createThread.mock.calls.length, 1)
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
       await user.click(screen.getByRole('button', { name: 'start range' }))
-      await screen.findByRole('textbox')
+      await screen.findByRole('textbox', { name: 'Comment' })
       expect(screen.queryByRole('alert')).toBeNull()
       type('y')
       await postAndSettle(user, () => createThread.mock.calls.length, 2)
@@ -531,7 +535,7 @@ describe('the form when signed out', () => {
   })
 
   it('a kept draft comes back as a form when the visitor returns signed in, with its text and id', async () => {
-    keep({ accession: ACC, target: RANGE, id: uuid(77), body: 'kept text' })
+    keep({ accession: ACC, target: RANGE, id: uuid(77), body: 'kept text', location: 'NC_000001.1:1,201..1,400' })
     const { user, createThread } = setup()
     await waitFor(() => {
       expect(textbox().value).toBe('kept text')
@@ -546,7 +550,13 @@ describe('the form when signed out', () => {
   })
 
   it('a draft kept for another assembly is not restored and stays kept', async () => {
-    keep({ accession: 'GCF_000000002.1', target: RANGE, id: uuid(5), body: 'elsewhere' })
+    keep({
+      accession: 'GCF_000000002.1',
+      target: RANGE,
+      id: uuid(5),
+      body: 'elsewhere',
+      location: 'NC_000001.1:1,201..1,400',
+    })
     setup()
     await startButton('start range')
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -554,7 +564,7 @@ describe('the form when signed out', () => {
   })
 
   it('restores a kept draft under StrictMode (effects run twice)', async () => {
-    keep({ accession: ACC, target: RANGE, id: uuid(9), body: 'strict' })
+    keep({ accession: ACC, target: RANGE, id: uuid(9), body: 'strict', location: 'NC_000001.1:1,201..1,400' })
     setup({ strict: true })
     await waitFor(() => {
       expect(textbox().value).toBe('strict')
@@ -613,7 +623,7 @@ describe('draft rules as the form shows them', () => {
     expect(screen.queryByText(NOTICE)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'start other' }))
     expect(screen.getByRole('heading', { name: 'Comment on NC_000002.1:6..9' })).toBeTruthy()
-    expect(within(document.body).getByRole<HTMLTextAreaElement>('textbox').value).toBe('')
+    expect(textbox().value).toBe('')
   })
 })
 
