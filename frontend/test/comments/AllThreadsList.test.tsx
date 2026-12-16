@@ -416,3 +416,12 @@ describe('AllThreadsList', () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(summary(2).id)
   })
 })
+
+describe('AllThreadsList previews are plain text', () => {
+  it('shows Markdown syntax literally', async () => {
+    setup(pages({ threads: [summary(1, { preview: '**bold** `c` [l](https://e.org)' })] }))
+    const el = await screen.findByText('**bold** `c` [l](https://e.org)')
+    expect(el.querySelector('strong, code, a')).toBeNull()
+    expect(document.querySelector('strong, code, a[href^="https"]')).toBeNull()
+  })
+})

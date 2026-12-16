@@ -64,12 +64,15 @@ test.describe('comment markers', () => {
       'JBrowse feature details opened after the click',
     )
     await staysAbsent(async () => (await page.title()) !== 'pwned', 'the title was changed by comment text')
-    // The hostile body is in the panel as literal text, and nothing was injected from it.
+    // The raw tag is in the panel as literal text, the javascript: link is plain text and **bold** is rendered
+    // as Markdown; nothing was injected from the body.
     const panel = page.getByRole('complementary', { name: 'Comments' })
-    await expect(panel.locator('.comment-body')).toHaveText(HOSTILE)
+    await expect(panel.locator('.comment-body')).toHaveText('<img src=x onerror="document.title=\'pwned\'"> x bold')
+    await expect(panel.locator('.comment-body strong')).toHaveText('bold')
     await staysAbsent(
       async () =>
-        (await page.locator('img[src="x"]').count()) === 0 && (await panel.locator('.comment-body *').count()) === 0,
+        (await page.locator('img[src="x"]').count()) === 0 &&
+        (await panel.locator('.comment-body img, .comment-body a').count()) === 0,
       'comment text became markup',
     )
     await page.waitForLoadState('load')

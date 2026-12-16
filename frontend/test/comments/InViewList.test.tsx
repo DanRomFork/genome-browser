@@ -235,3 +235,12 @@ describe('InViewList', () => {
     })
   })
 })
+
+describe('InViewList previews are plain text', () => {
+  it('shows Markdown syntax literally', async () => {
+    renderList(serve({ threads: [summary(1, { preview: '**bold** [l](https://e.org)' })], bins: [] }))
+    const el = await screen.findByText('**bold** [l](https://e.org)')
+    expect(el.querySelector('strong, a')).toBeNull()
+    expect(document.querySelector('strong, em, a[href^="https"]')).toBeNull()
+  })
+})

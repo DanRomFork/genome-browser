@@ -7,12 +7,12 @@ import type { Comment } from '../api/comments'
 import { ApiFailure } from '../api/errors'
 import { useComments } from './CommentsContext'
 import { formatTime } from './formatTime'
+import { Markdown } from './Markdown'
 import { deleteFailureMessage } from './messages'
 
 const DELETED_TEXT = '[deleted]'
 const HIDDEN_TEXT = '[removed by a moderator]'
 
-/** The body is a plain text node; the Markdown renderer (F4.1) replaces only this element. */
 export function CommentItem({
   comment,
   onDeleted,
@@ -84,7 +84,9 @@ function VisibleComment({
         </span>{' '}
         <time dateTime={comment.created_at}>{formatTime(comment.created_at)}</time>
       </header>
-      <p className="comment-body">{comment.body}</p>
+      <div className="comment-body">
+        <Markdown text={comment.body ?? ''} />
+      </div>
       {error !== undefined && (
         <div role="alert" tabIndex={-1} ref={alert} className="form-alert">
           {error}

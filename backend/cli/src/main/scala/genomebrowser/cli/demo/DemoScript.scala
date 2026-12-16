@@ -31,6 +31,8 @@ object DemoScript {
   private def at(days: Int, hours: Int, minutes: Int = 0): FiniteDuration =
     days.days + hours.hours + minutes.minutes
 
+  // Each argument is one whole paragraph, list item, quote, table row or code line: the app renders every newline as a
+  // line break (D41), so prose must not be hard-wrapped. "" separates paragraphs.
   private def md(lines: String*): String = lines.mkString("\n")
 
   private def reply(key: String, by: PersonKey, when: FiniteDuration, text: String): Step =
@@ -51,8 +53,7 @@ object DemoScript {
         kenji,
         at(2, 9),
         md(
-          "The current model for **{product}** (`{gene}`) has {exons} exons, but our larval RNA-seq",
-          "supports a different 3′ end. Has anyone else looked at this?",
+          "The current model for **{product}** (`{gene}`) has {exons} exons, but our larval RNA-seq supports a different 3′ end. Has anyone else looked at this?",
           "",
           "- reads pile up about 400 bp past the annotated end",
           "- no reads across the last annotated intron",
@@ -69,12 +70,10 @@ object DemoScript {
             "We see something similar in our adult female libraries, though I would not call it conclusive yet.",
             List(
               at(2, 12, 30) -> md(
-                "We see something similar in our adult female libraries, though I would not call it conclusive yet.",
-                "Coverage drops off sharply about 300 bp past the annotated end."
+                "We see something similar in our adult female libraries, though I would not call it conclusive yet. Coverage drops off sharply about 300 bp past the annotated end."
               ),
               at(3, 8) -> md(
-                "We see something similar in our adult female libraries, though I would not call it conclusive yet.",
-                "Coverage drops off sharply about 300 bp past the annotated end.",
+                "We see something similar in our adult female libraries, though I would not call it conclusive yet. Coverage drops off sharply about 300 bp past the annotated end.",
                 "",
                 "Could be a longer 3′ UTR rather than an extra exon. I will check the stranded reads."
               )
@@ -86,8 +85,7 @@ object DemoScript {
           maria,
           at(2, 15),
           md(
-            "Is the `{transcript}` model the same in [VectorBase](https://vectorbase.org/)? Their browser may",
-            "be useful for a quick comparison.",
+            "Is the `{transcript}` model the same in [VectorBase](https://vectorbase.org/)? Their browser may be useful for a quick comparison.",
             "",
             "Annotation can lag behind new RNA-seq, so a disagreement like this is not unusual."
           )
@@ -97,8 +95,7 @@ object DemoScript {
           lars,
           at(3, 10),
           md(
-            "In our hands a 3′ RACE on {gene} gave a product slightly larger than expected, but only in",
-            "2 of 5 pools. I would hold off on any claim until we repeat it."
+            "In our hands a 3′ RACE on {gene} gave a product slightly larger than expected, but only in 2 of 5 pools. I would hold off on any claim until we repeat it."
           )
         )
       )
@@ -117,13 +114,11 @@ object DemoScript {
         maria,
         at(5, 10),
         md(
-          "Quick sanity check on numbering: `{gene}` is on the minus strand, so exon {exon} of",
-          "`{transcript}` is the *rightmost* one, at {locus}."
+          "Quick sanity check on numbering: `{gene}` is on the minus strand, so exon {exon} of `{transcript}` is the *rightmost* one, at {locus}."
         ),
         List(
           at(5, 11) -> md(
-            "Quick sanity check on numbering: `{gene}` is on the minus strand, so exon {exon} of",
-            "`{transcript}` is the *rightmost* one, at {locus}.",
+            "Quick sanity check on numbering: `{gene}` is on the minus strand, so exon {exon} of `{transcript}` is the *rightmost* one, at {locus}.",
             "",
             "We design primers from the 5′ end, so I want to make sure we all count the same way."
           )
@@ -135,8 +130,7 @@ object DemoScript {
           kenji,
           at(5, 14),
           md(
-            "Agreed. Exon 1 is the 5′-most exon, which on the minus strand has the highest coordinates.",
-            "In the browser it sits at the right-hand end of the gene."
+            "Agreed. Exon 1 is the 5′-most exon, which on the minus strand has the highest coordinates. In the browser it sits at the right-hand end of the gene."
           )
         ),
         reply(
@@ -144,8 +138,7 @@ object DemoScript {
           priya,
           at(6, 9),
           md(
-            "Worth remembering when we compare with older notes: if their numbering ran left to right,",
-            "our exon 1 would be their last exon.",
+            "Worth remembering when we compare with older notes: if their numbering ran left to right, our exon 1 would be their last exon.",
             "",
             "> exon 1 = 5′-most exon, whatever the strand"
           )
@@ -161,9 +154,7 @@ object DemoScript {
         lars,
         at(7, 13),
         md(
-          "Looking at the junction after exon {exon} of `{transcript}` ({locus}). Our spliced reads put the",
-          "donor site within a few bases of the annotated one, but I would not rule out an alternative",
-          "acceptor.",
+          "Looking at the junction after exon {exon} of `{transcript}` ({locus}). Our spliced reads put the donor site within a few bases of the annotated one, but I would not rule out an alternative acceptor.",
           "",
           "This range sits directly next to the exon thread above: the two touch without overlapping."
         )
@@ -174,8 +165,7 @@ object DemoScript {
           maria,
           at(7, 16),
           md(
-            "We saw only a handful of reads across that junction in our field-caught pools. It could be",
-            "low expression rather than anything about the splice site."
+            "We saw only a handful of reads across that junction in our field-caught pools. It could be low expression rather than anything about the splice site."
           )
         ),
         reply(
@@ -225,8 +215,7 @@ object DemoScript {
           aiko,
           at(10, 15),
           md(
-            "Thanks! We used the same forward primer on a different strain and got a clean band.",
-            "Annealing at 58 °C worked better for us than 60 °C, but that may just be our polymerase."
+            "Thanks! We used the same forward primer on a different strain and got a clean band. Annealing at 58 °C worked better for us than 60 °C, but that may just be our polymerase."
           )
         ),
         reply(
@@ -254,8 +243,7 @@ object DemoScript {
         aiko,
         at(12, 10),
         md(
-          "There is a single base at {locus}, inside exon {exon} of `{gene}`, that differs between our two",
-          "lab colonies. Probably a polymorphism rather than a sequencing error, but we have only one run so far."
+          "There is a single base at {locus}, inside exon {exon} of `{gene}`, that differs between our two lab colonies. Probably a polymorphism rather than a sequencing error, but we have only one run so far."
         )
       ),
       steps = List(
@@ -270,8 +258,7 @@ object DemoScript {
           maria,
           at(12, 16),
           md(
-            "Could you also check which strain each sample came from? Several of our colonies were mixed a few",
-            "generations back, so I would want a second sample before reading much into it."
+            "Could you also check which strain each sample came from? Several of our colonies were mixed a few generations back, so I would want a second sample before reading much into it."
           )
         ),
         Step.Hide(CommentRef.ReplyRef("r1"), at(12, 20)),
@@ -287,8 +274,7 @@ object DemoScript {
         priya,
         at(15, 9),
         md(
-          "Looking at the region upstream of `{gene}` ({locus}). Does anyone have ChIP or ATAC data for it?",
-          "I have a few ideas for a reporter construct but nothing solid."
+          "Looking at the region upstream of `{gene}` ({locus}). Does anyone have ChIP or ATAC data for it? I have a few ideas for a reporter construct but nothing solid."
         )
       ),
       steps = List(
@@ -297,8 +283,7 @@ object DemoScript {
           kenji,
           at(15, 11),
           md(
-            "We have ATAC from larval heads, but coverage over this region is thin, so I would treat any peak",
-            "there as tentative.",
+            "We have ATAC from larval heads, but coverage over this region is thin, so I would treat any peak there as tentative.",
             "",
             "- the region looks AT-rich",
             "- no obvious conservation in the few species we compared"
@@ -322,8 +307,7 @@ object DemoScript {
         dana,
         at(18, 10),
         md(
-          "Does anyone know if `{transcript}` is the transcript people usually quote for {product}? The record",
-          "might list more than one and I want to cite the right one in our methods.",
+          "Does anyone know if `{transcript}` is the transcript people usually quote for {product}? The record might list more than one and I want to cite the right one in our methods.",
           "",
           "[{gene} on NCBI]({ncbi})"
         )
@@ -334,8 +318,7 @@ object DemoScript {
           kenji,
           at(18, 13),
           md(
-            "I usually go with the longest transcript, but our group has not settled on a convention.",
-            "It might be worth raising at the next lab meeting."
+            "I usually go with the longest transcript, but our group has not settled on a convention. It might be worth raising at the next lab meeting."
           )
         ),
         reply(
@@ -356,8 +339,7 @@ object DemoScript {
         lars,
         at(6, 9),
         md(
-          "Starting a running thread for notes on **{product}** (`{gene}`, {locus}). Please add observations",
-          "here instead of opening new threads.",
+          "Starting a running thread for notes on **{product}** (`{gene}`, {locus}). Please add observations here instead of opening new threads.",
           "",
           "1. expression in larvae versus adults",
           "2. differences between colonies",
@@ -383,8 +365,7 @@ object DemoScript {
           priya,
           at(17, 15),
           md(
-            "Added 3 more replicates. The adult signal is lower than I first thought, roughly half of larval",
-            "levels *if* the normalisation is right. I will redo it with a second reference gene."
+            "Added 3 more replicates. The adult signal is lower than I first thought, roughly half of larval levels *if* the normalisation is right. I will redo it with a second reference gene."
           )
         ),
         reply(
@@ -406,8 +387,7 @@ object DemoScript {
           maria,
           at(24, 11),
           md(
-            "For comparison, [VectorBase](https://vectorbase.org/) has public expression data for other",
-            "mosquitoes. Orthologs might be informative, but I have not checked that yet."
+            "For comparison, [VectorBase](https://vectorbase.org/) has public expression data for other mosquitoes. Orthologs might be informative, but I have not checked that yet."
           )
         ),
         reply(

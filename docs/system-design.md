@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.51 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.52 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.52:**
+- F4.1b: a visible comment's body renders as Markdown (`Markdown.tsx`: GFM plus `remark-breaks`, an element allowlist, every URL through `safeHref`, rejected links and images as text, headings as bold paragraphs so comments add nothing to the page outline, footnotes degraded to text without ids). Raw HTML stays literal text, as in the server's previews. Placeholders, previews, names and labels stay plain text. The demo seed is unwrapped to one line per paragraph (D41). The genome chunk grows by about 50 KiB gzip; the shell is unchanged.
 
 **Changes in v0.51:**
 - F4.1a: `react-markdown` 10.1.0, `remark-gfm` 4.0.1 and `remark-breaks` 4.0.0 added (exact pins, all MIT); the link allowlist (`safeHref`: absolute `http`, `https`, `mailto` only, parsed by the browser's URL parser) with table-driven tests. D41 records the maintainer's rendering decisions.

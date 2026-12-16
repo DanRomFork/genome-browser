@@ -270,26 +270,30 @@ describe('a loaded thread', () => {
     expect(bodies()).toEqual(['body 3'])
   })
 
-  it('a hostile body is literal text: no extra elements, no anchors, no markup', async () => {
+  it('a hostile body never becomes live HTML: raw tags stay text, no unsafe anchors', async () => {
     const hostile =
-      '<script>window.__x = 1</script><img src=x onerror="window.__x = 2"> [click](javascript:alert(1)) ' +
-      '<a href="https://evil.example">evil</a> **bold** `code` # heading\n- item\n> quote'
+      '**bold** <script>window.__x = 1</script><img src=x onerror="window.__x = 2"> [click](javascript:alert(1)) ' +
+      '<a href="https://evil.example">evil</a>'
     renderPanel(read([comment(1, { body: hostile })]))
     await screen.findByRole('heading', { level: 4 })
     const body = document.querySelector('.comment-body') as HTMLElement
-    expect(body.textContent).toBe(hostile)
-    expect(body.children).toHaveLength(0)
-    expect(
-      document.querySelector('.comment img, .comment script, .comment strong, .comment code, .comment ul'),
-    ).toBeNull()
+    expect(body.textContent).toContain('<script>window.__x = 1</script>')
+    expect(body.textContent).toContain('<img src=x onerror="window.__x = 2">')
+    expect(body.textContent).toContain('<a href="https://evil.example">evil</a>')
+    expect(body.querySelector('script, img, iframe, style, svg')).toBeNull()
     expect(document.querySelectorAll('article a')).toHaveLength(0)
+    expect(body.querySelector('strong')?.textContent).toBe('bold')
     expect((window as unknown as { __x?: number }).__x).toBeUndefined()
   })
 
-  it('keeps line breaks in the text (rendered with pre-wrap)', async () => {
-    renderPanel(read([comment(1, { body: 'line one\n\nline three\n  indented' })]))
+  it('keeps line breaks in the text as <br> and paragraphs', async () => {
+    renderPanel(read([comment(1, { body: 'line one\n\nline three\nline four' })]))
     await screen.findByRole('heading', { level: 4 })
-    expect(document.querySelector('.comment-body')?.textContent).toBe('line one\n\nline three\n  indented')
+    const ps = document.querySelectorAll('.comment-body p')
+    expect(ps).toHaveLength(2)
+    expect(ps[0].textContent).toBe('line one')
+    expect(ps[1].querySelectorAll('br')).toHaveLength(1)
+    expect(ps[1].textContent).toBe('line three\nline four')
   })
 
   it('a hostile display name is text too', async () => {

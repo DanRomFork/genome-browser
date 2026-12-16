@@ -53,6 +53,29 @@ class DemoScriptSuite extends munit.FunSuite {
     assert(b.exists(_.contains("](")), "link")
   }
 
+  test("no prose paragraph is hard-wrapped: two prose lines never follow each other directly") {
+    // Every newline renders as a line break, so a wrapped paragraph would show broken lines.
+    def structural(l: String): Boolean =
+      l.matches("""^\s*([-*+]|\d+\.)\s.*""") || l.startsWith(">") || l.startsWith("|") || l.startsWith("```")
+    // Drop fenced code (``` toggles), then look at each remaining pair of adjacent lines.
+    def outsideFences(lines: List[String]): List[String] =
+      lines
+        .foldLeft((false, List.empty[String])) { case ((inFence, kept), line) =>
+          if (line.startsWith("```")) (!inFence, "" :: kept)
+          else if (inFence) (inFence, kept)
+          else (inFence, line :: kept)
+        }
+        ._2
+        .reverse
+    def prose(l: String): Boolean = l.trim.nonEmpty && !structural(l)
+    allBodies.foreach { body =>
+      outsideFences(body.split("\n", -1).toList).sliding(2).foreach {
+        case List(a, b) => assert(!(prose(a) && prose(b)), s"hard-wrapped lines in: $body")
+        case _          => ()
+      }
+    }
+  }
+
   test("every author is a known person and nobody writes more than 10 new comments") {
     val known = DemoScript.people.map(_.key).toSet
     val authors = scenarios.flatMap(posts).map(_.by)
