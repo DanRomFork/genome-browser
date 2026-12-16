@@ -8,6 +8,7 @@ export type ThreadPage = components['schemas']['ThreadPage']
 export type MarkerBin = components['schemas']['MarkerBin']
 export type Thread = components['schemas']['Thread']
 export type Comment = components['schemas']['Comment']
+export type CommentRevision = components['schemas']['CommentRevision']
 export type FeaturePart = components['schemas']['FeaturePart']
 
 export interface NewThreadInput {
@@ -32,6 +33,10 @@ export interface CommentsApi {
   /** 201 and 200 (a replay) both resolve. */
   reply(threadId: string, commentId: string, body: string): Promise<Comment>
   deleteComment(commentId: string): Promise<void>
+  /** 200 also when the body is unchanged (no write). 409 when `expectedRevision` is not current. */
+  editComment(commentId: string, body: string, expectedRevision: number): Promise<Comment>
+  /** Every version, oldest first; the last is the current text. */
+  listCommentRevisions(commentId: string, signal: AbortSignal): Promise<CommentRevision[]>
 }
 
 export function httpCommentsApi(client: ApiClient): CommentsApi {
@@ -87,6 +92,20 @@ export function httpCommentsApi(client: ApiClient): CommentsApi {
     },
     deleteComment(commentId) {
       return sendNoContent(() => client.DELETE('/comments/{cid}', { params: { path: { cid: commentId } } }))
+    },
+    editComment(commentId, body, expectedRevision) {
+      return send(undefined, () =>
+        client.PATCH('/comments/{cid}', {
+          params: { path: { cid: commentId } },
+          body: { body, expected_revision: expectedRevision },
+        }),
+      )
+    },
+    async listCommentRevisions(commentId, signal) {
+      const result = await send(signal, () =>
+        client.GET('/comments/{cid}/revisions', { params: { path: { cid: commentId } }, signal }),
+      )
+      return result.revisions
     },
   }
 }

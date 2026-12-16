@@ -309,6 +309,110 @@ describe('listThreads', () => {
   })
 })
 
+describe('editComment', () => {
+  const edited = { ...comment, body: 'edited', revision: 2, edited_at: '2026-12-06T11:00:00Z' }
+
+  it('PATCH /comments/{cid} with exactly body and expected_revision (snake case), resolves with the comment', async () => {
+    const { comments, stub } = setup(() => json(edited))
+    await expect(comments.editComment(CM, 'edited', 1)).resolves.toEqual(edited)
+    const r = await sent(stub)
+    expect(r).toMatchObject({
+      method: 'PATCH',
+      path: `/api/v1/comments/${CM}`,
+      search: '',
+      body: { body: 'edited', expected_revision: 1 },
+    })
+    expect(Object.keys(r.body as object).sort()).toEqual(['body', 'expected_revision'])
+  })
+
+  it('sends a JSON content type and the same credentials mode as the other writes', async () => {
+    const { comments, stub } = setup(() => json(edited))
+    await comments.editComment(CM, 'edited', 1)
+    await comments.reply(TH, CM, 'x')
+    const patch = stub.mock.calls[0][0]
+    const put = stub.mock.calls[1][0]
+    expect(patch.headers.get('Content-Type')).toContain('application/json')
+    expect(patch.credentials).toBe(put.credentials)
+    expect(patch.headers.get('Origin')).toBe(put.headers.get('Origin'))
+  })
+
+  it('encodes the id as one path segment', async () => {
+    const { comments, stub } = setup(() => json(edited))
+    await comments.editComment('a/b?c#d', 'x', 1)
+    expect((await sent(stub)).path).toBe('/api/v1/comments/a%2Fb%3Fc%23d')
+  })
+
+  it('sends the body text untouched and expected_revision as a number', async () => {
+    const text = 'line 1\n\nline 2 \u00e9 \u{1F600} `code` <b>x</b>'
+    const { comments, stub } = setup(() => json(edited))
+    await comments.editComment(CM, text, 7)
+    expect((await sent(stub)).body).toEqual({ body: text, expected_revision: 7 })
+  })
+
+  it('a same-body re-save (200, unchanged comment) resolves with it as is', async () => {
+    const { comments } = setup(() => json(comment))
+    await expect(comments.editComment(CM, 'hello', 1)).resolves.toEqual(comment)
+  })
+
+  it('takes no signal: a write is not cancelled by unmounting', async () => {
+    const { comments, stub } = setup(() => json(edited))
+    await comments.editComment(CM, 'edited', 1)
+    expect((await sent(stub)).signal.aborted).toBe(false)
+  })
+})
+
+describe('listCommentRevisions', () => {
+  const revisions = [
+    { revision: 1, body: 'first', created_at: '2026-12-06T10:00:00Z' },
+    { revision: 2, body: 'second', created_at: '2026-12-06T11:00:00Z' },
+    { revision: 3, body: 'third', created_at: '2026-12-06T12:00:00Z' },
+  ]
+
+  it('GET /comments/{cid}/revisions with no body or query, unwrapping revisions', async () => {
+    const { comments, stub } = setup(() => json({ revisions }))
+    await expect(comments.listCommentRevisions(CM, live())).resolves.toEqual(revisions)
+    expect(await sent(stub)).toMatchObject({
+      method: 'GET',
+      path: `/api/v1/comments/${CM}/revisions`,
+      search: '',
+      body: undefined,
+    })
+  })
+
+  it('keeps the server order (oldest first, last is current)', async () => {
+    const { comments } = setup(() => json({ revisions }))
+    const result = await comments.listCommentRevisions(CM, live())
+    expect(result.map((r) => r.revision)).toEqual([1, 2, 3])
+  })
+
+  it('a single revision is a one-element array', async () => {
+    const { comments } = setup(() => json({ revisions: [revisions[0]] }))
+    await expect(comments.listCommentRevisions(CM, live())).resolves.toEqual([revisions[0]])
+  })
+
+  it('encodes the id as one path segment', async () => {
+    const { comments, stub } = setup(() => json({ revisions }))
+    await comments.listCommentRevisions('a/b?c#d', live())
+    expect((await sent(stub)).path).toBe('/api/v1/comments/a%2Fb%3Fc%23d/revisions')
+  })
+
+  it('passes the signal on', async () => {
+    const { comments, stub } = setup(() => json({ revisions }))
+    const c = new AbortController()
+    await comments.listCommentRevisions(CM, c.signal)
+    c.abort()
+    expect((await sent(stub)).signal.aborted).toBe(true)
+  })
+
+  it('an aborted request rejects with the abort, not an ApiFailure', async () => {
+    const { comments } = setup(() => json({ revisions }))
+    const c = new AbortController()
+    c.abort()
+    const failure: unknown = await comments.listCommentRevisions(CM, c.signal).catch((e: unknown) => e)
+    expect(failure).not.toBeInstanceOf(ApiFailure)
+  })
+})
+
 describe('failures', () => {
   const apiError = (code: string, message: string) => ({ error: { code, message } })
   const CODES: Record<number, string> = {
@@ -335,6 +439,8 @@ describe('failures', () => {
     ],
     ['reply', (c) => c.reply(TH, CM, 'x'), [400, 401, 403, 404, 409, 410, 429]],
     ['deleteComment', (c) => c.deleteComment(CM), [401, 403, 404]],
+    ['editComment', (c) => c.editComment(CM, 'x', 1), [400, 401, 403, 404, 409, 410]],
+    ['listCommentRevisions', (c) => c.listCommentRevisions(CM, live()), [404, 410]],
   ]
 
   for (const [name, call, statuses] of operations) {

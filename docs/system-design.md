@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.52 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.53 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.53:**
+- F4.2a: `CommentsApi` gains `editComment` (PATCH with `expected_revision`; a same-body re-save is a 200 with no write, so a lost response can be retried) and `listCommentRevisions` (oldest first, public).
 
 **Changes in v0.52:**
 - F4.1b: a visible comment's body renders as Markdown (`Markdown.tsx`: GFM plus `remark-breaks`, an element allowlist, every URL through `safeHref`, rejected links and images as text, headings as bold paragraphs so comments add nothing to the page outline, footnotes degraded to text without ids). Raw HTML stays literal text, as in the server's previews. Placeholders, previews, names and labels stay plain text. The demo seed is unwrapped to one line per paragraph (D41). The genome chunk grows by about 50 KiB gzip; the shell is unchanged.

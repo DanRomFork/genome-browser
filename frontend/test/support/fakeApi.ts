@@ -26,6 +26,8 @@ export function fakeComments(overrides: Partial<CommentsApi> = {}): CommentsApi 
     createThread: unused,
     reply: unused,
     deleteComment: unused,
+    editComment: unused,
+    listCommentRevisions: () => Promise.resolve([]),
     ...overrides,
   }
 }
