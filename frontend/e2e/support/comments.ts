@@ -64,6 +64,20 @@ export async function deleteComment(request: APIRequestContext, commentId: strin
   if (response.status() !== 204) throw new Error(`deleteComment: ${String(response.status())}`)
 }
 
+/** Edits a comment through the public API (not rate limited; `expectedRevision` is the revision being replaced). */
+export async function editComment(
+  request: APIRequestContext,
+  commentId: string,
+  body: string,
+  expectedRevision: number,
+): Promise<void> {
+  const response = await request.patch(`/api/v1/comments/${commentId}`, {
+    data: { body, expected_revision: expectedRevision },
+    headers: { Origin: new URL(baseURL).origin },
+  })
+  if (response.status() !== 200) throw new Error(`editComment: ${String(response.status())} ${await response.text()}`)
+}
+
 /** Replies in a thread through the public API; returns the new comment's id. */
 export async function reply(request: APIRequestContext, threadId: string, body: string): Promise<string> {
   const commentId = randomUUID()
@@ -94,6 +108,7 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  * is its own. The coordinate-entry specs in comments-create.spec.ts do (one throwaway user per project run, so they
  * add nothing to the counts above). So does comments-reply.spec.ts (two throwaway users, one write each per project).
  * So does comments-read.spec.ts (two throwaway users: 3 writes and 1 write per project; the second then deletes its account).
+ * So does comments-edit.spec.ts (one throwaway user: 3 thread creates per project; edits are not counted or limited).
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }

@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.54 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.55 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.55:**
+- F4.3: e2e for editing on all three browsers (`comments-edit.spec.ts`, one throwaway user): an edit renders its Markdown (line break, bold, a link opening in a new tab with the safe rel), shows "edited" and a two-version history, and the previews show the new text with the Markdown stripped; a visitor sees all of it but no Edit. A script-injection payload in a comment and in its history stays inert in the thread, history, tooltip and in-view list: no scripts, images, frames or event attributes, only http(s) and mailto links, nothing runs, no request leaves the origin, no CSP violation. A conflicting edit keeps the typed text, shows the current version, and saves on the second try. F4 complete.
 
 **Changes in v0.54:**
 - F4.2b: an author edits a visible comment of their own inline (one editor per thread; unchanged text sends nothing; the same body rules as posting). Save sends the revision of the version on screen, so a change made elsewhere gives a 409: the typed text stays, the current version is fetched and shown, and the next Save replaces it knowingly. A retry after a lost response is safe (a same-body re-save is a no-op). If the comment is removed or stops being the author's while the editor is open, it closes with a notice. A 401 keeps the open edit (and any typed reply) through sign-in; sign-out clears it. An edited comment shows "· edited" with the time and "Show history (N versions)", every version rendered as Markdown, oldest first.
