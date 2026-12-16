@@ -84,8 +84,11 @@ describe('a 401 on change password', () => {
     expect(where()).toBe('/signin?next=%2Faccount')
     expect(noticeText(ENDED)).toHaveLength(1)
     expect(document.title).toBe('Sign in · Genome Browser')
-    // Exactly one sign-in entry was ever shown, and it had the notice.
-    expect(visited.filter((v) => v.startsWith('/signin'))).toEqual(['/signin?next=%2Faccount'])
+    // Exactly one sign-in entry was ever shown, and it had the notice. visited is filled by an effect, which can run
+    // after the heading is found on a busy machine, so wait for it.
+    await waitFor(() => {
+      expect(visited.filter((v) => v.startsWith('/signin'))).toEqual(['/signin?next=%2Faccount'])
+    })
   })
 })
 
