@@ -188,6 +188,21 @@ test.describe('the comments in view list', () => {
     await expect(panelOf(page)).toContainText('No comments in view.')
   })
 
+  test('"All comments" lists the genome\'s threads, whatever the view; choosing one opens it', async ({ page }) => {
+    // Far from the thread: the in-view list is empty here.
+    await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:4501..5000`)
+    await expect(panelOf(page)).toContainText('No comments in view.')
+    const panel = panelOf(page)
+    await panel.getByRole('button', { name: 'All comments' }).click()
+    await expect(panel.getByRole('button', { name: 'All comments' })).toHaveAttribute('aria-pressed', 'true')
+    // Other specs' threads may be listed too; find this one by its text.
+    const item = panel.getByRole('list', { name: 'All comments on this genome' }).getByRole('button', { name: TEXT })
+    await expect(item).toBeVisible()
+    await item.click()
+    await expect(panel.getByRole('heading', { level: 4 })).toHaveText('Comment on NC_000001.1:4,001..4,100')
+    expect(threadParam(page)).toBe(own?.threadId)
+  })
+
   test('a region without comments says so', async ({ page }) => {
     await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:4501..5000`)
     await expect(panelOf(page)).toContainText('No comments in view.')

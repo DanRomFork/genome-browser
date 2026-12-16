@@ -1,4 +1,5 @@
 import type { Region } from '../genome/location'
+import { ThreadSummaryItem } from './ThreadSummaryItem'
 import { useMarkersInView } from './useMarkersInView'
 
 /** The comments in the visible region. Also the keyboard and screen-reader path to the canvas-only markers. */
@@ -35,24 +36,7 @@ export function InViewList({
   return (
     <ul className="in-view-list" aria-label="Comments in view" aria-busy={busy}>
       {threads.map((t) => (
-        <li key={t.id}>
-          <button
-            type="button"
-            onClick={() => {
-              onOpen(t.id)
-            }}
-          >
-            {t.feature_label !== undefined && <span className="in-view-label">{t.feature_label}</span>}
-            <span className="in-view-preview">{t.preview}</span>
-            <span className="in-view-meta">
-              <span className={t.author.deleted ? 'comment-author muted' : 'comment-author'}>
-                {t.author.display_name}
-              </span>
-              {' · '}
-              {t.comment_count === 1 ? '1 comment' : `${String(t.comment_count)} comments`}
-            </span>
-          </button>
-        </li>
+        <ThreadSummaryItem key={t.id} thread={t} onOpen={onOpen} />
       ))}
     </ul>
   )

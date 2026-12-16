@@ -4,6 +4,7 @@ import type { components } from './schema'
 
 export type Markers = components['schemas']['Markers']
 export type ThreadSummary = components['schemas']['ThreadSummary']
+export type ThreadPage = components['schemas']['ThreadPage']
 export type MarkerBin = components['schemas']['MarkerBin']
 export type Thread = components['schemas']['Thread']
 export type Comment = components['schemas']['Comment']
@@ -24,6 +25,8 @@ export interface CommentsApi {
   /** No signal from JBrowse's adapter (it cannot cancel); the in-view list passes one. */
   getMarkers(assembly: string, sequence: string, start: number, end: number, signal?: AbortSignal): Promise<Markers>
   getThread(id: string, signal: AbortSignal): Promise<Thread>
+  /** One page (50) of the genome's threads, newest activity first; pass the previous `next_cursor` for the next. */
+  listThreads(accession: string, page: { cursor?: string }, signal: AbortSignal): Promise<ThreadPage>
   /** 201 and 200 (a replay) both resolve. */
   createThread(id: string, input: NewThreadInput): Promise<Thread>
   /** 201 and 200 (a replay) both resolve. */
@@ -43,6 +46,14 @@ export function httpCommentsApi(client: ApiClient): CommentsApi {
     },
     getThread(id, signal) {
       return send(signal, () => client.GET('/threads/{id}', { params: { path: { id } }, signal }))
+    },
+    listThreads(accession, { cursor }, signal) {
+      return send(signal, () =>
+        client.GET('/assemblies/{asm}/threads', {
+          params: { path: { asm: accession }, query: cursor === undefined ? {} : { cursor } },
+          signal,
+        }),
+      )
     },
     createThread(id, input) {
       const { featureContext } = input

@@ -258,6 +258,57 @@ describe('deleteComment', () => {
   })
 })
 
+describe('listThreads', () => {
+  const page = { threads: markers.threads, next_cursor: 'abc' }
+
+  it('GET /assemblies/{asm}/threads with no query on the first page, and the page as sent', async () => {
+    const { comments, stub } = setup(() => json(page))
+    await expect(comments.listThreads('GCF_000000001.1', {}, live())).resolves.toEqual(page)
+    expect(await sent(stub)).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/assemblies/GCF_000000001.1/threads',
+      search: '',
+      body: undefined,
+    })
+  })
+
+  it('sends the cursor encoded as one query value', async () => {
+    const { comments, stub } = setup(() => json({ threads: [] }))
+    await comments.listThreads('GCF_000000001.1', { cursor: 'a b&c=d/+=' }, live())
+    const r = await sent(stub)
+    expect(r.query).toEqual({ cursor: 'a b&c=d/+=' })
+    expect(r.search).not.toContain('&c=d')
+  })
+
+  it('encodes the accession as one path segment', async () => {
+    const { comments, stub } = setup(() => json({ threads: [] }))
+    await comments.listThreads('a/b c', {}, live())
+    expect((await sent(stub)).path).toBe('/api/v1/assemblies/a%2Fb%20c/threads')
+  })
+
+  it('a last page has no next_cursor key', async () => {
+    const { comments } = setup(() => json({ threads: markers.threads }))
+    const result = await comments.listThreads('GCF_000000001.1', {}, live())
+    expect('next_cursor' in result).toBe(false)
+  })
+
+  it('passes the signal on', async () => {
+    const { comments, stub } = setup(() => json(page))
+    const c = new AbortController()
+    await comments.listThreads('GCF_000000001.1', {}, c.signal)
+    c.abort()
+    expect((await sent(stub)).signal.aborted).toBe(true)
+  })
+
+  it('an aborted request rejects with the abort, not an ApiFailure', async () => {
+    const { comments } = setup(() => json(page))
+    const c = new AbortController()
+    c.abort()
+    const failure: unknown = await comments.listThreads('GCF_000000001.1', {}, c.signal).catch((e: unknown) => e)
+    expect(failure).not.toBeInstanceOf(ApiFailure)
+  })
+})
+
 describe('failures', () => {
   const apiError = (code: string, message: string) => ({ error: { code, message } })
   const CODES: Record<number, string> = {
@@ -276,6 +327,7 @@ describe('failures', () => {
   const operations: [string, (c: Comments) => Promise<unknown>, number[]][] = [
     ['getMarkers', (c) => c.getMarkers('GCF_000000001.1', 's', 0, 10, live()), [400, 404]],
     ['getThread', (c) => c.getThread(TH, live()), [404, 410]],
+    ['listThreads', (c) => c.listThreads('GCF_000000001.1', { cursor: 'x' }, live()), [400, 404, 503]],
     [
       'createThread',
       (c) => c.createThread(TH, { assembly: 'a', sequence: 's', start: 0, end: 1, body: 'x' }),

@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useSession } from '../account/SessionContext'
+import { AllThreadsList } from './AllThreadsList'
 import { useComments } from './CommentsContext'
 import { InViewList } from './InViewList'
 import { NewThreadForm } from './NewThreadForm'
@@ -31,6 +32,7 @@ export function CommentsPanel({
   onShow: (region: Region) => void
 }) {
   const title = useRef<HTMLHeadingElement>(null)
+  const [view, setView] = useState<'in-view' | 'all'>('in-view')
   // Who is reading. The thread is loaded again when this changes (sign-in, sign-out, a session ending), because
   // `mine` depends on it. Loading, anonymous and unknown all read as anonymous, so an anonymous page load fetches once.
   const { state: session } = useSession()
@@ -75,7 +77,33 @@ export function CommentsPanel({
           onOpenThread={onOpenThread}
         />
       ) : threadId === undefined ? (
-        <InViewList accession={accession} region={region} onOpen={onOpenThread} />
+        <>
+          <div role="group" aria-label="Comments to list">
+            <button
+              type="button"
+              aria-pressed={view === 'in-view'}
+              onClick={() => {
+                setView('in-view')
+              }}
+            >
+              In view
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'all'}
+              onClick={() => {
+                setView('all')
+              }}
+            >
+              All comments
+            </button>
+          </div>
+          {view === 'all' ? (
+            <AllThreadsList accession={accession} onOpen={onOpenThread} />
+          ) : (
+            <InViewList accession={accession} region={region} onOpen={onOpenThread} />
+          )}
+        </>
       ) : (
         <ThreadView
           key={`${threadId} ${viewer}`}

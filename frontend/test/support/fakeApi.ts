@@ -16,12 +16,13 @@ export function fakeAccounts(overrides: Partial<AccountsApi> = {}): AccountsApi 
   }
 }
 
-/** Comments stub for tests that do not exercise comments: no markers, every other call rejects. */
+/** Comments stub for tests that do not exercise comments: no markers and no listed threads, every other call rejects. */
 export function fakeComments(overrides: Partial<CommentsApi> = {}): CommentsApi {
   const unused = () => Promise.reject(new Error('unused'))
   return {
     getMarkers: () => Promise.resolve({ threads: [], bins: [] }),
     getThread: unused,
+    listThreads: () => Promise.resolve({ threads: [] }),
     createThread: unused,
     reply: unused,
     deleteComment: unused,

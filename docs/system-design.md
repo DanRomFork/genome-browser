@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.47 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.48 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.48:**
+- F3.12: the Comments panel lists either the comments in view or all comments on the genome (FR17), newest activity first, 50 at a time with "Load more" (the `listThreads` cursor). A thread that gets a reply while someone pages moves before the cursor and is skipped until the list is shown again (the keyset trade-off, §4); an expired or rejected cursor starts the list again from the top. The list loads fresh each time it is shown.
 
 **Changes in v0.47:**
 - F3.6: reply and delete. A signed-in reader replies under the thread (same client-id and retry rules as a new thread); signed-out readers see "Sign in to reply". An author deletes a visible comment of their own after an inline confirm; the thread refetches, showing `[deleted]` when others follow, or "This thread has been removed." when it was the last. While a thread refetches after a write, the previous one stays on screen (marked busy), so messages, focus and typed text survive; a failed refetch keeps it with a Retry. A reply 410 is told apart by the refetch: the thread gone, or the reply itself removed by a moderator (the text is then cleared, so a resubmit can't duplicate it). A 401 on any write keeps the typed reply through sign-in; a sign-out, account deletion or password reset clears kept drafts, so the next person in that tab doesn't see them.
