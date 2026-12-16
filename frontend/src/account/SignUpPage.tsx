@@ -5,6 +5,7 @@ import { Field, FormAlert, PasswordField } from './fields'
 import { signUpFailureMessage } from './messages'
 import { PASSWORD_MIN, displayNameProblem, emailProblem, newPasswordProblem, strip } from './rules'
 import { useSession } from './SessionContext'
+import { clearDrafts } from '../comments/draftStore'
 import { useSubmitting } from './useSubmitting'
 
 // The invite link is /signup#invite=<token>; the fragment never reaches the server. Same format as SecretToken.
@@ -72,6 +73,7 @@ export default function SignUpPage() {
                 void guard(async () => {
                   try {
                     await accounts.logOut()
+                    clearDrafts()
                     session.signedOut()
                   } catch {
                     session.refresh()

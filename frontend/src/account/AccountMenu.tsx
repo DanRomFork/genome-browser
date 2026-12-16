@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import { signInPath } from './paths'
 import { useSession } from './SessionContext'
+import { clearDrafts } from '../comments/draftStore'
 
 export default function AccountMenu() {
   const { accounts } = useApi()
@@ -28,6 +29,7 @@ export default function AccountMenu() {
     accounts.logOut().then(
       () => {
         signingOut.current = false
+        clearDrafts()
         if (pathname === '/account') void navigate('/')
         session.signedOut()
       },

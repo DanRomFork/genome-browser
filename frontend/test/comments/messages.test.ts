@@ -9,6 +9,7 @@ const RETRYABLE = 'Something went wrong. Try again.'
 const UNREACHABLE = 'Could not reach the server. Check your connection and try again.'
 const COULD_NOT = 'Could not post. Try again.'
 const GONE = 'This thread has been removed.'
+const NO_THREAD = 'This thread does not exist.'
 
 describe('commentFailureMessage', () => {
   it.each(['thread', 'reply'] as const)('status 0 (no response) is unreachable for a %s', (action) => {
@@ -37,8 +38,8 @@ describe('commentFailureMessage', () => {
     expect(commentFailureMessage(failure(403), 'reply')).toBe(RETRYABLE)
   })
 
-  it('404: a reply means the thread is gone; a thread create is a generic failure', () => {
-    expect(commentFailureMessage(failure(404), 'reply')).toBe(GONE)
+  it('404: a reply means the thread does not exist; a thread create is a generic failure', () => {
+    expect(commentFailureMessage(failure(404), 'reply')).toBe(NO_THREAD)
     expect(commentFailureMessage(failure(404), 'thread')).toBe(COULD_NOT)
   })
 

@@ -171,6 +171,21 @@ describe('the form', () => {
 })
 
 describe('success', () => {
+  it('removes the kept comment and reply drafts', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('gb.comment-draft', '{"kept":1}')
+    sessionStorage.setItem('gb.reply-draft', '{"kept":2}')
+    renderPage({ resetPassword: () => Promise.resolve() }, `#token=${TOKEN}`, ['/start'])
+    await screen.findByRole('button', { name: 'Set new password' })
+    await user.click(password())
+    await user.paste('a new passphrase')
+    await submit(user)
+    await screen.findByTestId('signin')
+    expect(sessionStorage.getItem('gb.comment-draft')).toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).toBeNull()
+    sessionStorage.clear()
+  })
+
   it('sends the token and the raw password once, signs out, re-checks, and shows the notice on /signin', async () => {
     const user = userEvent.setup()
     const resetPassword = vi.fn(() => Promise.resolve())

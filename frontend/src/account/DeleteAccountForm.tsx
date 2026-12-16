@@ -5,6 +5,7 @@ import { ApiFailure } from '../api/errors'
 import { FormAlert, PasswordField } from './fields'
 import { accountFailureMessage } from './messages'
 import { useSession } from './SessionContext'
+import { clearDrafts } from '../comments/draftStore'
 import { useSessionEnded } from './useSessionEnded'
 import { useSubmitting } from './useSubmitting'
 
@@ -60,6 +61,7 @@ export default function DeleteAccountForm() {
       }
       // The account page does not redirect when the session ends on it, so this navigation decides where the user lands.
       if (mounted.current) void navigate('/', { replace: true, state: { notice: 'Your account has been deleted.' } })
+      clearDrafts()
       session.signedOut()
     })
   }

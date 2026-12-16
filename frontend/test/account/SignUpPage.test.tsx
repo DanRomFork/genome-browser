@@ -157,6 +157,18 @@ describe('signed in with an invite', () => {
     expect(where()).toBe(`/signup#invite=${TOKEN}`)
   })
 
+  it('Sign out removes the kept comment and reply drafts', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('gb.comment-draft', '{"kept":1}')
+    sessionStorage.setItem('gb.reply-draft', '{"kept":2}')
+    renderPage({ getSession: () => Promise.resolve(ann), logOut: () => Promise.resolve() })
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('button', { name: 'Create account' })
+    expect(sessionStorage.getItem('gb.comment-draft')).toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).toBeNull()
+    sessionStorage.clear()
+  })
+
   it('a double click calls logOut once', async () => {
     const user = userEvent.setup()
     let finish!: () => void

@@ -5,6 +5,7 @@ import { FormAlert, PasswordField } from './fields'
 import { resetFailureMessage } from './messages'
 import { PASSWORD_MIN, newPasswordProblem } from './rules'
 import { useSession } from './SessionContext'
+import { clearDrafts } from '../comments/draftStore'
 import { useSubmitting } from './useSubmitting'
 
 // The reset link is /reset-password#token=<token>; the fragment never reaches the server. Same format as SecretToken.
@@ -80,6 +81,7 @@ export default function ResetPasswordPage() {
       }
       // The server ended the reset account's sessions, usually this browser's. Show signed out at once, then re-check:
       // a visitor signed in as a different account (resetting someone else's link) stays signed in.
+      clearDrafts()
       session.signedOut()
       session.refresh()
       // Replacing the entry drops the reset fragment from history.

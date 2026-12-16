@@ -266,6 +266,32 @@ describe('DeleteAccountForm', () => {
     expect(deleteMe).not.toHaveBeenCalled()
   })
 
+  it('204 removes the kept comment and reply drafts', async () => {
+    sessionStorage.setItem('gb.comment-draft', '{"kept":1}')
+    sessionStorage.setItem('gb.reply-draft', '{"kept":2}')
+    const user = await setup(() => Promise.resolve())
+    await user.type(password(), 'my passphrase')
+    await del(user)
+    await screen.findByText('home')
+    expect(sessionStorage.getItem('gb.comment-draft')).toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).toBeNull()
+    sessionStorage.clear()
+  })
+
+  it('a 401 keeps the drafts (the user signs in again and returns)', async () => {
+    sessionStorage.setItem('gb.comment-draft', '{"kept":1}')
+    sessionStorage.setItem('gb.reply-draft', '{"kept":2}')
+    const user = await setup(() => Promise.reject(new ApiFailure(401, 'x', 'unauthenticated')))
+    await user.type(password(), 'my passphrase')
+    await del(user)
+    await waitFor(() => {
+      expect(where()).toContain('/signin')
+    })
+    expect(sessionStorage.getItem('gb.comment-draft')).not.toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).not.toBeNull()
+    sessionStorage.clear()
+  })
+
   it('204: lands on / (not /signin) with the notice, and the session is anonymous', async () => {
     const deleteMe = vi.fn(() => Promise.resolve())
     const user = await setup(deleteMe)

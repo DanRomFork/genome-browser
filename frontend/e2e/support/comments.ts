@@ -67,7 +67,7 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  *
  * New writing specs should not draw on alice or bob: use a fresh invited user (`throwawayUser()` below), whose budget
  * is its own. The coordinate-entry specs in comments-create.spec.ts do (one throwaway user per project run, so they
- * add nothing to the counts above).
+ * add nothing to the counts above). So does comments-reply.spec.ts (two throwaway users, one write each per project).
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }

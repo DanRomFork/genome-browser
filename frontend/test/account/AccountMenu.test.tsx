@@ -78,6 +78,25 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   })
 
+  it('Sign out removes the kept comment and reply drafts; a failed sign-out keeps them', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('gb.comment-draft', '{"kept":1}')
+    sessionStorage.setItem('gb.reply-draft', '{"kept":2}')
+    const logOut = vi.fn<AccountsApi['logOut']>().mockRejectedValueOnce(new ApiFailure(0, 'down')).mockResolvedValue()
+    renderMenu({ getSession: () => Promise.resolve(ann), logOut })
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await waitFor(() => {
+      expect(logOut).toHaveBeenCalledTimes(1)
+    })
+    expect(sessionStorage.getItem('gb.comment-draft')).not.toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).not.toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('link', { name: 'Sign in' })
+    expect(sessionStorage.getItem('gb.comment-draft')).toBeNull()
+    expect(sessionStorage.getItem('gb.reply-draft')).toBeNull()
+    sessionStorage.clear()
+  })
+
   it('a double click calls logOut once while it is in flight', async () => {
     const user = userEvent.setup()
     let finish!: () => void

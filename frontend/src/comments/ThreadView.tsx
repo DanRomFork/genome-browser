@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/ApiContext'
+import type { Thread } from '../api/comments'
 import { ApiFailure } from '../api/errors'
 import { displayLocation, paddedRegion, type Region } from '../genome/location'
 import { useAsync } from '../genome/useAsync'
 import { CommentItem } from './CommentItem'
 import { useComments } from './CommentsContext'
+import { keepReply } from './draftStore'
 import { isThreadId } from './markers'
+import { ReplyForm } from './ReplyForm'
 
 export function ThreadView({
   threadId,
@@ -34,15 +37,34 @@ export function ThreadView({
     [comments, threadId],
   )
   const thread = useAsync(load, threadVersion)
+  // The last thread that arrived: shown while a refetch (after a write) is under way, so the forms keep their state.
+  const [previous, setPrevious] = useState<Thread>()
+  if (thread.status === 'ok' && thread.value !== previous) setPrevious(thread.value)
   const heading = useRef<HTMLHeadingElement>(null)
   const loaded = thread.status === 'ok'
+  // The Delete button disappears with its comment, so focus goes to the heading once the thread is back.
+  const focusAfterDelete = useRef(false)
+
+  // What the reply form holds, so a 401 on a delete keeps the typed reply too.
+  const reply = useRef({ body: '', id: '' })
+  const reportReply = useCallback((next: { body: string; id: string }) => {
+    reply.current = next
+  }, [])
+  const keepTypedReply = () => {
+    if (reply.current.body !== '') keepReply({ accession, threadId, ...reply.current })
+  }
+  const settled = thread.status !== 'loading'
 
   useEffect(() => {
     if (loaded && focusHeading) {
       heading.current?.focus()
       onFocused()
+    } else if (loaded && focusAfterDelete.current) {
+      heading.current?.focus()
     }
-  }, [loaded, focusHeading, onFocused])
+    // Whatever the refetch answered, the intent is spent: a later refetch must not take focus from the reply box.
+    if (settled) focusAfterDelete.current = false
+  }, [loaded, settled, focusHeading, onFocused])
 
   const close = (
     <button type="button" onClick={onClose}>
@@ -50,7 +72,9 @@ export function ThreadView({
     </button>
   )
 
-  if (thread.status === 'loading') return <p role="status">Loading the thread…</p>
+  const value = thread.status === 'ok' ? thread.value : previous
+  if (thread.status === 'loading' && value === undefined) return <p role="status">Loading the thread…</p>
+  let retryAlert = null
   if (thread.status === 'error') {
     const status = thread.error instanceof ApiFailure ? thread.error.status : undefined
     if (status === 404 || status === 410) {
@@ -61,7 +85,7 @@ export function ThreadView({
         </div>
       )
     }
-    return (
+    const failure = (
       <div role="alert">
         <p>Could not load the thread.</p>
         <button type="button" onClick={thread.retry}>
@@ -70,9 +94,11 @@ export function ThreadView({
         {close}
       </div>
     )
+    // A refetch after a write failed: keep what is on screen (and any typed reply) under a small alert.
+    if (value === undefined) return failure
+    retryAlert = failure
   }
-
-  const value = thread.value
+  if (value === undefined) return null
   const region = { refName: value.sequence, start: value.start, end: value.end }
   const permalink = `/t/${value.id}`
   if (value.assembly !== accession) {
@@ -87,7 +113,8 @@ export function ThreadView({
     )
   }
   return (
-    <div className="thread">
+    <div className="thread" aria-busy={thread.status === 'loading'}>
+      {retryAlert}
       <h4 ref={heading} tabIndex={-1}>
         {value.feature_context ? value.feature_context.label : `Comment on ${displayLocation(region)}`}
       </h4>
@@ -104,8 +131,16 @@ export function ThreadView({
         <Link to={permalink}>Permalink</Link> {close}
       </p>
       {value.comments.map((c) => (
-        <CommentItem key={c.id} comment={c} />
+        <CommentItem
+          key={c.id}
+          comment={c}
+          onDeleted={() => {
+            focusAfterDelete.current = true
+          }}
+          onUnauthorized={keepTypedReply}
+        />
       ))}
+      <ReplyForm threadId={value.id} accession={accession} threadStatus={thread.status} report={reportReply} />
     </div>
   )
 }

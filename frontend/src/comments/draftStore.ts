@@ -25,6 +25,16 @@ export function keep(draft: Draft): void {
   }
 }
 
+/** Forgets both kept slots: after a real sign-out, so the next person in this tab does not see the text. */
+export function clearDrafts(): void {
+  try {
+    sessionStorage.removeItem(KEY)
+    sessionStorage.removeItem(REPLY_KEY)
+  } catch {
+    // Storage is unavailable: nothing was kept.
+  }
+}
+
 /** The kept draft for this assembly, removed from the store; undefined if none or it is for another assembly. */
 export function take(accession: string): Draft | undefined {
   try {
@@ -73,4 +83,59 @@ function parse(raw: string): { draft: Draft; savedAt: number } | undefined {
     if (typeof part !== 'string' || !PARTS.includes(part)) return undefined
   }
   return { draft: { accession, target: target as DraftTarget, id, body, location }, savedAt }
+}
+
+/** A reply being written; `id` is the client-generated comment id, re-sent while the text is unchanged. */
+export interface ReplyDraft {
+  accession: string
+  threadId: string
+  id: string
+  body: string
+}
+
+const REPLY_KEY = 'gb.reply-draft'
+
+/** Keeps a reply across the sign-in that a 401 forces (one slot, this tab only). Storage errors are ignored. */
+export function keepReply(reply: ReplyDraft): void {
+  try {
+    sessionStorage.setItem(REPLY_KEY, JSON.stringify({ ...reply, savedAt: Date.now() }))
+  } catch {
+    // Storage is unavailable or full: the text is lost, nothing else breaks.
+  }
+}
+
+/** The kept reply for this thread, removed from the store; undefined if none, stale or for another thread. */
+export function takeReply(accession: string, threadId: string): ReplyDraft | undefined {
+  try {
+    const raw = sessionStorage.getItem(REPLY_KEY)
+    if (raw === null) return undefined
+    let value: unknown
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      sessionStorage.removeItem(REPLY_KEY)
+      return undefined
+    }
+    if (typeof value !== 'object' || value === null) {
+      sessionStorage.removeItem(REPLY_KEY)
+      return undefined
+    }
+    const kept = value as Record<string, unknown>
+    if (
+      typeof kept.accession !== 'string' ||
+      typeof kept.threadId !== 'string' ||
+      typeof kept.id !== 'string' ||
+      typeof kept.body !== 'string' ||
+      typeof kept.savedAt !== 'number' ||
+      Date.now() - kept.savedAt > MAX_AGE_MS
+    ) {
+      sessionStorage.removeItem(REPLY_KEY)
+      return undefined
+    }
+    if (kept.accession !== accession || kept.threadId !== threadId) return undefined
+    sessionStorage.removeItem(REPLY_KEY)
+    return { accession: kept.accession, threadId: kept.threadId, id: kept.id, body: kept.body }
+  } catch {
+    return undefined
+  }
 }
