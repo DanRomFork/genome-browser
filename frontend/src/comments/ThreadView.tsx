@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useSession } from '../account/SessionContext'
 import { useApi } from '../api/ApiContext'
 import type { Thread } from '../api/comments'
 import { ApiFailure } from '../api/errors'
@@ -7,7 +8,7 @@ import { displayLocation, paddedRegion, type Region } from '../genome/location'
 import { useAsync } from '../genome/useAsync'
 import { CommentItem } from './CommentItem'
 import { useComments } from './CommentsContext'
-import { keepReply } from './draftStore'
+import { keepEdit, keepReply, takeEdit } from './draftStore'
 import { isThreadId } from './markers'
 import { ReplyForm } from './ReplyForm'
 
@@ -55,6 +56,25 @@ export function ThreadView({
   }
   const settled = thread.status !== 'loading'
 
+  // One editor per thread: the id of the comment being edited, what it holds (for a 401), and a kept edit to restore.
+  const { state: session } = useSession()
+  const signedIn = session.status === 'signedIn'
+  const [editing, setEditing] = useState<string>()
+  const [editLost, setEditLost] = useState(false)
+  const [restoredEdit, setRestoredEdit] = useState<{ body: string; baseRevision: number }>()
+  const edit = useRef<{ commentId: string; body: string; baseRevision: number }>(undefined)
+  const reportEdit = useCallback((next: { commentId: string; body: string; baseRevision: number }) => {
+    edit.current = next
+  }, [])
+  const keepOpenEdit = () => {
+    if (editing !== undefined && edit.current?.commentId === editing) keepEdit({ accession, threadId, ...edit.current })
+  }
+  const keepTyped = () => {
+    keepTypedReply()
+    keepOpenEdit()
+  }
+  const restored = useRef(false)
+
   useEffect(() => {
     if (loaded && focusHeading) {
       heading.current?.focus()
@@ -73,6 +93,27 @@ export function ThreadView({
   )
 
   const value = thread.status === 'ok' ? thread.value : previous
+  // The edited comment is gone, hidden or no longer the viewer's (a failed save, a moderator): close the editor.
+  if (thread.status === 'ok' && editing !== undefined) {
+    const target = thread.value.comments.find((c) => c.id === editing)
+    if (target?.status !== 'visible' || !target.mine) {
+      setEditing(undefined)
+      setRestoredEdit(undefined)
+      setEditLost(true)
+    }
+  }
+  // Back from a forced sign-in: the kept edit reopens. A guard, because take removes it and StrictMode runs effects twice.
+  useEffect(() => {
+    if (!signedIn || value === undefined || restored.current) return
+    restored.current = true
+    const kept = takeEdit(accession, threadId)
+    const target = kept && value.comments.find((c) => c.id === kept.commentId)
+    if (kept && target?.status === 'visible' && target.mine) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-off restore from sessionStorage, see above
+      setEditing(kept.commentId)
+      setRestoredEdit({ body: kept.body, baseRevision: kept.baseRevision })
+    }
+  }, [signedIn, value, accession, threadId])
   if (thread.status === 'loading' && value === undefined) return <p role="status">Loading the thread…</p>
   let retryAlert = null
   if (thread.status === 'error') {
@@ -115,6 +156,11 @@ export function ThreadView({
   return (
     <div className="thread" aria-busy={thread.status === 'loading'}>
       {retryAlert}
+      {editLost && (
+        <div role="alert" className="form-alert">
+          The comment you were editing can no longer be edited.
+        </div>
+      )}
       <h4 ref={heading} tabIndex={-1}>
         {value.feature_context ? value.feature_context.label : `Comment on ${displayLocation(region)}`}
       </h4>
@@ -137,10 +183,31 @@ export function ThreadView({
           onDeleted={() => {
             focusAfterDelete.current = true
           }}
-          onUnauthorized={keepTypedReply}
+          onUnauthorized={keepTyped}
+          editing={editing === c.id}
+          canEdit={editing === undefined}
+          threadStatus={thread.status}
+          onEdit={() => {
+            setRestoredEdit(undefined)
+            setEditLost(false)
+            setEditing(c.id)
+          }}
+          onEditDone={() => {
+            edit.current = undefined
+            setRestoredEdit(undefined)
+            setEditing(undefined)
+          }}
+          initialEdit={editing === c.id ? restoredEdit : undefined}
+          reportEdit={reportEdit}
         />
       ))}
-      <ReplyForm threadId={value.id} accession={accession} threadStatus={thread.status} report={reportReply} />
+      <ReplyForm
+        threadId={value.id}
+        accession={accession}
+        threadStatus={thread.status}
+        report={reportReply}
+        onUnauthorized={keepOpenEdit}
+      />
     </div>
   )
 }

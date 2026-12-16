@@ -17,6 +17,7 @@ export function ReplyForm({
   accession,
   threadStatus,
   report,
+  onUnauthorized,
 }: {
   threadId: string
   accession: string
@@ -24,6 +25,8 @@ export function ReplyForm({
   threadStatus: 'loading' | 'ok' | 'error'
   /** Tells the thread view the typed text and id, so a 401 elsewhere in the thread can keep them. */
   report: (reply: { body: string; id: string }) => void
+  /** A 401 on posting, after the reply is kept: the thread view keeps anything else it holds. */
+  onUnauthorized: () => void
 }) {
   const { comments } = useApi()
   const { state: session } = useSession()
@@ -126,6 +129,7 @@ export function ReplyForm({
       } catch (e) {
         if (e instanceof ApiFailure && e.status === 401) {
           keepReply({ accession, threadId, id: id.current, body })
+          onUnauthorized()
           sessionEnded(here)
           return
         }

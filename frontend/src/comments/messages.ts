@@ -30,3 +30,21 @@ export function commentFailureMessage(error: unknown, action: 'thread' | 'reply'
   if (status >= 500) return UNREACHABLE
   return RETRYABLE
 }
+
+export const EDIT_CONFLICT_CHECKING = 'This comment was changed somewhere else. Checking its current version…'
+export const EDIT_CONFLICT_UNAVAILABLE =
+  'This comment was changed somewhere else, and its current version could not be loaded. Save again to retry, or cancel.'
+export const EDIT_CONFLICT =
+  'This comment was changed somewhere else. Its current version is shown above. Save again to replace it.'
+
+/** Errors of saving an edit, other than 401 (the caller keeps the edit and ends the session). A 400 shows the server's message. */
+export function editFailureMessage(error: unknown): string {
+  if (!(error instanceof ApiFailure)) return RETRYABLE
+  const { status } = error
+  if (status === 0 || status >= 500) return UNREACHABLE
+  if (status === 400) return error.message
+  if (status === 409) return EDIT_CONFLICT
+  if (status === 404 || status === 410) return 'This comment has been removed.'
+  if (status === 403) return 'You can no longer edit this comment.'
+  return RETRYABLE
+}

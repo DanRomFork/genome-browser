@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ApiFailure } from '../../src/api/errors'
-import { commentFailureMessage } from '../../src/comments/messages'
+import {
+  commentFailureMessage,
+  EDIT_CONFLICT,
+  EDIT_CONFLICT_CHECKING,
+  EDIT_CONFLICT_UNAVAILABLE,
+  editFailureMessage,
+} from '../../src/comments/messages'
 
 const failure = (status: number, message = 'server text', retryAfter?: number) =>
   new ApiFailure(status, message, undefined, retryAfter === undefined ? undefined : { retryAfter })
@@ -82,5 +88,45 @@ describe('commentFailureMessage', () => {
     for (const status of [0, 401, 403, 404, 409, 410, 429, 500, 503]) {
       expect(commentFailureMessage(failure(status, 'SECRET stack trace'), 'thread')).not.toContain('SECRET')
     }
+  })
+})
+
+describe('editFailureMessage', () => {
+  it.each([0, 500, 502, 599])('status %i is unreachable', (status) => {
+    expect(editFailureMessage(failure(status))).toBe(UNREACHABLE)
+  })
+
+  it('400 shows the server message verbatim', () => {
+    expect(editFailureMessage(failure(400, 'Comments are limited to 10000 characters.'))).toBe(
+      'Comments are limited to 10000 characters.',
+    )
+  })
+
+  it('409 is the conflict message', () => {
+    expect(editFailureMessage(failure(409))).toBe(EDIT_CONFLICT)
+    expect(EDIT_CONFLICT).toContain('current version is shown above')
+  })
+
+  it.each([404, 410])('%i says the comment was removed', (status) => {
+    expect(editFailureMessage(failure(status))).toBe('This comment has been removed.')
+  })
+
+  it('403 says the viewer can no longer edit it', () => {
+    expect(editFailureMessage(failure(403))).toBe('You can no longer edit this comment.')
+  })
+
+  it('the conflict messages differ and the checking one does not claim a current version is shown', () => {
+    expect(EDIT_CONFLICT_CHECKING).toContain('Checking')
+    expect(EDIT_CONFLICT_UNAVAILABLE).toContain('could not be loaded')
+    expect(new Set([EDIT_CONFLICT, EDIT_CONFLICT_CHECKING, EDIT_CONFLICT_UNAVAILABLE]).size).toBe(3)
+  })
+
+  it.each([418, 429])('%i is the generic message', (status) => {
+    expect(editFailureMessage(failure(status))).toBe(RETRYABLE)
+  })
+
+  it('a non-ApiFailure error is the generic message', () => {
+    expect(editFailureMessage(new Error('boom'))).toBe(RETRYABLE)
+    expect(editFailureMessage(undefined)).toBe(RETRYABLE)
   })
 })

@@ -74,6 +74,8 @@ export interface HarnessOptions {
   getThread: CommentsApi['getThread']
   reply?: CommentsApi['reply']
   deleteComment?: CommentsApi['deleteComment']
+  editComment?: CommentsApi['editComment']
+  listCommentRevisions?: CommentsApi['listCommentRevisions']
   getSession?: AccountsApi['getSession']
   strict?: boolean
   focusHeading?: boolean
@@ -86,8 +88,14 @@ export function renderThread(options: HarnessOptions) {
   const deleteComment = vi.fn<CommentsApi['deleteComment']>(
     options.deleteComment ?? (() => Promise.reject(new Error('unused'))),
   )
+  const editComment = vi.fn<CommentsApi['editComment']>(
+    options.editComment ?? (() => Promise.reject(new Error('unused'))),
+  )
+  const listCommentRevisions = vi.fn<CommentsApi['listCommentRevisions']>(
+    options.listCommentRevisions ?? (() => Promise.resolve([])),
+  )
   const api: Api = {
-    comments: fakeComments({ getThread, reply, deleteComment }),
+    comments: fakeComments({ getThread, reply, deleteComment, editComment, listCommentRevisions }),
     accounts: fakeAccounts({ getSession: options.getSession ?? (() => Promise.resolve(ann)) }),
     catalog: { listAssemblies: () => Promise.resolve([]), getJBrowseConfig: () => Promise.reject(new Error('unused')) },
   }
@@ -120,7 +128,16 @@ export function renderThread(options: HarnessOptions) {
     </ApiProvider>
   )
   const utils = render(options.strict === true ? <StrictMode>{tree}</StrictMode> : tree)
-  return { ...utils, getThread, reply, deleteComment, onClose, user: userEvent.setup() }
+  return {
+    ...utils,
+    getThread,
+    reply,
+    deleteComment,
+    editComment,
+    listCommentRevisions,
+    onClose,
+    user: userEvent.setup(),
+  }
 }
 
 /** A promise settled from the test, to hold a request in flight. */

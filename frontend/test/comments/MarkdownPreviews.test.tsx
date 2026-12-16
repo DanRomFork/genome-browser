@@ -32,7 +32,17 @@ function item(over: Partial<Comment>) {
       <SessionProvider>
         <MemoryRouter>
           <TestCommentsProvider accession="GCF_000000001.1">
-            <CommentItem comment={c} onDeleted={() => undefined} onUnauthorized={() => undefined} />
+            <CommentItem
+              comment={c}
+              onDeleted={() => undefined}
+              onUnauthorized={() => undefined}
+              editing={false}
+              canEdit
+              threadStatus="ok"
+              onEdit={() => undefined}
+              onEditDone={() => undefined}
+              reportEdit={() => undefined}
+            />
           </TestCommentsProvider>
         </MemoryRouter>
       </SessionProvider>

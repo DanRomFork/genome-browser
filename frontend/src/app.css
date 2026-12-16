@@ -249,3 +249,34 @@ button.danger {
     grid-template-columns: 1fr;
   }
 }
+
+.comment-edited {
+  color: #555;
+}
+
+.comment-history {
+  margin: 0.25rem 0;
+}
+
+.comment-revisions {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.comment-revisions > li {
+  margin: 0.5rem 0;
+}
+
+.comment-revisions p {
+  margin: 0;
+}
+
+.comment-current {
+  margin: 0.5rem 0;
+  padding-left: 0.5rem;
+  border-left: 3px solid #bbb;
+}
+
+.comment-current p {
+  margin: 0;
+}

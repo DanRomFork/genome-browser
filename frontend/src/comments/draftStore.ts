@@ -25,11 +25,12 @@ export function keep(draft: Draft): void {
   }
 }
 
-/** Forgets both kept slots: after a real sign-out, so the next person in this tab does not see the text. */
+/** Forgets every kept slot: after a real sign-out, so the next person in this tab does not see the text. */
 export function clearDrafts(): void {
   try {
     sessionStorage.removeItem(KEY)
     sessionStorage.removeItem(REPLY_KEY)
+    sessionStorage.removeItem(EDIT_KEY)
   } catch {
     // Storage is unavailable: nothing was kept.
   }
@@ -135,6 +136,71 @@ export function takeReply(accession: string, threadId: string): ReplyDraft | und
     if (kept.accession !== accession || kept.threadId !== threadId) return undefined
     sessionStorage.removeItem(REPLY_KEY)
     return { accession: kept.accession, threadId: kept.threadId, id: kept.id, body: kept.body }
+  } catch {
+    return undefined
+  }
+}
+
+/** An edit being made; `baseRevision` is the revision the text started from. */
+export interface EditDraft {
+  accession: string
+  threadId: string
+  commentId: string
+  baseRevision: number
+  body: string
+}
+
+const EDIT_KEY = 'gb.edit-draft'
+
+/** Keeps an edit across the sign-in that a 401 forces (one slot, this tab only). Storage errors are ignored. */
+export function keepEdit(edit: EditDraft): void {
+  try {
+    sessionStorage.setItem(EDIT_KEY, JSON.stringify({ ...edit, savedAt: Date.now() }))
+  } catch {
+    // Storage is unavailable or full: the text is lost, nothing else breaks.
+  }
+}
+
+/** The kept edit for this thread, removed from the store; undefined if none, stale or for another thread. */
+export function takeEdit(accession: string, threadId: string): EditDraft | undefined {
+  try {
+    const raw = sessionStorage.getItem(EDIT_KEY)
+    if (raw === null) return undefined
+    let value: unknown
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      sessionStorage.removeItem(EDIT_KEY)
+      return undefined
+    }
+    if (typeof value !== 'object' || value === null) {
+      sessionStorage.removeItem(EDIT_KEY)
+      return undefined
+    }
+    const kept = value as Record<string, unknown>
+    if (
+      typeof kept.accession !== 'string' ||
+      typeof kept.threadId !== 'string' ||
+      typeof kept.commentId !== 'string' ||
+      typeof kept.body !== 'string' ||
+      typeof kept.baseRevision !== 'number' ||
+      !Number.isSafeInteger(kept.baseRevision) ||
+      kept.baseRevision < 1 ||
+      typeof kept.savedAt !== 'number' ||
+      Date.now() - kept.savedAt > MAX_AGE_MS
+    ) {
+      sessionStorage.removeItem(EDIT_KEY)
+      return undefined
+    }
+    if (kept.accession !== accession || kept.threadId !== threadId) return undefined
+    sessionStorage.removeItem(EDIT_KEY)
+    return {
+      accession: kept.accession,
+      threadId: kept.threadId,
+      commentId: kept.commentId,
+      baseRevision: kept.baseRevision,
+      body: kept.body,
+    }
   } catch {
     return undefined
   }
