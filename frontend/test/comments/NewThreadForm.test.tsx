@@ -705,3 +705,72 @@ describe('the session-loading branch', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 })
+
+describe('the claim line of a feature draft', () => {
+  it('shows part, GFF id and 1-based location, and no server label', async () => {
+    const ctx = setup()
+    await ctx.user.click(await startButton('start feature'))
+    await screen.findByRole('textbox', { name: 'Comment' })
+    expect(document.querySelector('.new-thread-claim')?.textContent).toBe(
+      'exon · rna-XM_900001.1 · NC_000001.1:601..800',
+    )
+    // The frontend builds no label: the numbered label (D37) comes from the server after posting.
+    expect(screen.queryByText(/ of transcript /)).toBeNull()
+    expect(screen.queryByText(/\(gene /)).toBeNull()
+  })
+
+  it('a range draft has no claim line', async () => {
+    const ctx = setup()
+    await ctx.user.click(await startButton('start range'))
+    await screen.findByRole('textbox', { name: 'Comment' })
+    expect(document.querySelector('.new-thread-claim')).toBeNull()
+  })
+
+  it('shows the claim as text, not markup', async () => {
+    const ctx = setup()
+    const tricky: DraftTarget = {
+      kind: 'feature',
+      region: { refName: 'NC_000001.1', start: 0, end: 5 },
+      claim: { annotationSetId: 'set-1', featureId: '<img src=x onerror=alert(1)>', part: 'gene' },
+    }
+    function Starter() {
+      const { startDraft } = useComments()
+      return (
+        <button
+          onClick={() => {
+            startDraft(tricky)
+          }}
+        >
+          start tricky
+        </button>
+      )
+    }
+    ctx.rerender(
+      <ApiProvider
+        api={{
+          comments: fakeComments({}),
+          accounts: fakeAccounts({ getSession: () => Promise.resolve(ann) }),
+          catalog: {
+            listAssemblies: () => Promise.resolve([]),
+            getJBrowseConfig: () => Promise.reject(new Error('x')),
+          },
+        }}
+      >
+        <SessionProvider>
+          <MemoryRouter initialEntries={[HERE]}>
+            <TestCommentsProvider accession={ACC}>
+              <Starter />
+              <Host onOpenThread={vi.fn()} />
+            </TestCommentsProvider>
+          </MemoryRouter>
+        </SessionProvider>
+      </ApiProvider>,
+    )
+    await ctx.user.click(await startButton('start tricky'))
+    await screen.findByRole('textbox', { name: 'Comment' })
+    expect(document.querySelector('.new-thread-claim')?.textContent).toBe(
+      'gene · <img src=x onerror=alert(1)> · NC_000001.1:1..5',
+    )
+    expect(document.querySelector('.new-thread-claim img')).toBeNull()
+  })
+})

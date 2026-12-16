@@ -36,7 +36,7 @@ export interface CommentsBridge {
   hover(threadId: string | undefined): void
   startDraft(target: DraftTarget): void
   annotationSetOfTrack(trackId: string): string | undefined
-  /** clientX of the last contextmenu event inside the view; cleared when the feature menu closes. */
+  /** x in pixels from the left of the tracks area, of the last mouse right-click on the tracks; cleared when the feature menu closes. */
   contextPoint(): number | undefined
   clearContextPoint(): void
 }

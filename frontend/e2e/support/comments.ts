@@ -53,11 +53,19 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  * An API client signed in as a seeded user, for `beforeAll` and `afterAll` (the test-scoped `signedIn` fixture is not
  * available there). Dispose it when done.
  *
- * Writes are limited to 20 new comments an hour per user (CommentPolicy.NewCommentLimit). A whole run, all three
- * browsers included, shares one stack, so a spec creates its threads once in `beforeAll` and says which user it uses:
- * markers.spec uses alice (1 comment per browser), comments-panel.spec uses bob (3 per browser), permalink.spec uses
- * alice (1 per browser), marker-preview.spec uses alice (1 per browser), comments-create.spec uses alice (up to 2 per
- * browser: the rubber-band test and the in-view list test). Alice is at 5 per browser, 15 of 20 for a three-browser run.
+ * Writes are limited to 20 new comments an hour per user (CommentPolicy.NewCommentLimit), replies included. The count
+ * is per stack. `scripts/check-all.sh e2e` and CI run one project at a time (`playwright test --project=$p`), each with
+ * its own global setup and a fresh stack, so one project's budget is what matters there. A single `npx playwright test`
+ * across all three projects shares one stack, and the counts add up.
+ *
+ * Per project, alice makes 7 comments: markers.spec 1, permalink.spec 1, marker-preview.spec 1, comments-panel.spec 1
+ * (the own-comment test), comments-create.spec 3 (rubber band, in-view list, plus-strand exon). Bob makes 6:
+ * comments-panel.spec 3 (a thread, a reply and a second thread), comments-create.spec 3 (minus-strand exon, intron,
+ * gene). Headroom for one project: alice 13, bob 14. For three projects on one stack: alice 21 (one over the limit,
+ * so a shared three-project run of everything fails at alice's last write), bob 18 (2 left).
+ *
+ * New writing specs should not draw on alice or bob: use a fresh invited user (design section 6, `throwawayUser()`:
+ * an invite from the CLI, then POST /signup), whose budget is its own.
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }

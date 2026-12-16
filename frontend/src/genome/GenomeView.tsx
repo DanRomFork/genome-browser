@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext'
 import type { Assembly, JBrowseConfig } from '../api/catalog'
 import type { CommentsApi } from '../api/comments'
 import type { CommentsBridge, DraftTarget } from '../comments/bridge'
+import { annotationSetOfTrack } from '../comments/annotationSets'
 import { CommentsProvider, useComments } from '../comments/CommentsContext'
 import { CommentsPanel } from '../comments/CommentsPanel'
 import { MarkerHover } from '../comments/MarkerPreview'
@@ -11,6 +12,7 @@ import { createCommentsPlugin } from './commentsPlugin'
 import { debounceLocation, type LocationDebouncer } from './debounceLocation'
 import {
   isInTrack,
+  tracksContainerOf,
   LinearGenomeView,
   navigateTo,
   releaseAdapters,
@@ -21,12 +23,18 @@ import {
 import { parseLocation, type Region } from './location'
 import { COMMENTS_TRACK_ID, viewOptions } from './viewOptions'
 
+interface ContextPoint {
+  get(): number | undefined
+  set(value: number | undefined): void
+}
+
 function commentsBridge(
   assembly: Assembly,
   comments: CommentsApi,
   summaries: SummaryCache,
   openThread: (id: string) => void,
   hover: (id: string | undefined) => void,
+  context: ContextPoint,
   startDraft: (target: DraftTarget) => void = () => undefined,
 ): CommentsBridge {
   return {
@@ -40,9 +48,11 @@ function commentsBridge(
     openThread,
     hover,
     startDraft,
-    annotationSetOfTrack: () => undefined,
-    contextPoint: () => undefined,
-    clearContextPoint: () => undefined,
+    annotationSetOfTrack: (trackId) => annotationSetOfTrack(trackId, assembly.annotation_sets),
+    contextPoint: () => context.get(),
+    clearContextPoint: () => {
+      context.set(undefined)
+    },
   }
 }
 
@@ -56,17 +66,19 @@ function BridgeSync({
   summaries,
   openThread,
   hover,
+  context,
 }: {
   plugin: { setBridge(bridge: CommentsBridge | undefined): void }
   assembly: Assembly
   summaries: SummaryCache
   openThread: (id: string) => void
   hover: (id: string | undefined) => void
+  context: ContextPoint
 }): null {
   const { comments } = useApi()
   const { startDraft } = useComments()
   useLayoutEffect(() => {
-    plugin.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover, startDraft))
+    plugin.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover, context, startDraft))
   })
   return null
 }
@@ -118,10 +130,20 @@ export default function GenomeView({
     setHovered(undefined)
   }, [])
   const workspace = useRef<HTMLDivElement>(null)
+  // clientX of the last right-click on the tracks: JBrowse never stores where a feature was clicked.
+  const [contextPoint] = useState<ContextPoint>(() => {
+    let point: number | undefined
+    return {
+      get: () => point,
+      set: (value) => {
+        point = value
+      },
+    }
+  })
   // JBrowse builds plugins once, so the plugin reads the current bridge through setBridge.
   const [commentsPlugin] = useState(() => {
     const created = createCommentsPlugin()
-    created.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover))
+    created.setBridge(commentsBridge(assembly, comments, summaries, openThread, hover, contextPoint))
     return created
   })
 
@@ -176,8 +198,20 @@ export default function GenomeView({
         summaries={summaries}
         openThread={openThread}
         hover={hover}
+        context={contextPoint}
       />
-      <div className="workspace" ref={workspace}>
+      <div
+        className="workspace"
+        ref={workspace}
+        onContextMenuCapture={(event) => {
+          // Only a mouse right-click (or a Ctrl+click on macOS, which reports button 0 with ctrlKey) has real
+          // coordinates; a keyboard-opened menu (Shift+F10, the Menu key) reports button 0 and synthetic ones, so it
+          // records no point.
+          const mouse = event.button === 2 || (event.button === 0 && event.ctrlKey)
+          const container = mouse ? tracksContainerOf(event.target) : null
+          contextPoint.set(container ? event.clientX - container.getBoundingClientRect().left : undefined)
+        }}
+      >
         <LinearGenomeView viewState={viewState} />
         {hovered !== undefined && (
           <MarkerHover

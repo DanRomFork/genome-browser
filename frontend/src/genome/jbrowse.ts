@@ -87,3 +87,8 @@ export function isInTrack(target: EventTarget | null, state: ViewState, trackId:
   const container = target.closest('[data-testid^="trackRenderingContainer-"]')
   return container?.getAttribute('data-testid') === `trackRenderingContainer-${viewId}-${trackId}`
 }
+
+/** The drawn-tracks container of a view that holds a DOM node (JBrowse 4.3.0's `data-testid="tracksContainer"`). */
+export function tracksContainerOf(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest('[data-testid="tracksContainer"]') : null
+}

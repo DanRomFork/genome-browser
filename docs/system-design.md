@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.44 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.45 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.45:**
+- F3.5: right-clicking a feature on an annotation track adds "Comment on this exon / intron / transcript / gene" after JBrowse's own items. The menu offers only claims the server accepts (D37): a transcript is a feature with a parent and exon children; a gene is a top-level feature of a type the server indexes; exon and intron need exon children and a strand, and come from the clicked base (`pxToBp` on the right-click's offset in the tracks area) against the de-duplicated, sorted exons, an intron being the gap between consecutive exons. GFF ids outside `[!-~]{1,255}` get no items. A keyboard-opened menu has no click point and offers only the transcript or gene. The form shows the claim (part, GFF id, location); the label comes from the server after posting.
 
 **Changes in v0.44:**
 - F3.4b: "Comment on this range" in JBrowse's selection menu (after a drag on the ruler) opens the new-thread form with the exact selection; a selection across two sequences shows the item disabled ("Select within one sequence"). After a successful post the app opens the new thread and refreshes: the summary cache is cleared, the comments track reloads, and the in-view list and the open thread fetch again.

@@ -4,7 +4,7 @@ import { createViewState } from '@jbrowse/react-linear-genome-view2'
 import { getConf } from '@jbrowse/core/configuration'
 import { SimpleFeature } from '@jbrowse/core/util'
 import { getRoot, onAction } from '@jbrowse/mobx-state-tree'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Markers, ThreadSummary } from '../../src/api/comments'
 import type { CommentsBridge } from '../../src/comments/bridge'
 import { markerCountText, markerFeatures, SummaryCache } from '../../src/comments/markers'
@@ -670,5 +670,324 @@ describe('the rubber-band menu', () => {
       ours(h).onClick()
     }).not.toThrow()
     expect(h.startDraft).not.toHaveBeenCalled()
+  })
+})
+
+describe('the feature context menu ("Comment on this …")', () => {
+  type Item = { label: string; onClick: () => void }
+  const SET = 'set-1'
+  const GFF_ID = 'rna-XM_900001.1'
+
+  function mrna(over: Record<string, unknown> = {}, parent?: SimpleFeature) {
+    return {
+      id: 'g1-mrna',
+      data: {
+        refName: 'ctgA',
+        start: 200,
+        end: 800,
+        type: 'mRNA',
+        strand: 1,
+        id: GFF_ID,
+        subfeatures: [
+          { type: 'exon', refName: 'ctgA', start: 200, end: 300 },
+          { type: 'CDS', refName: 'ctgA', start: 220, end: 290 },
+          { type: 'exon', refName: 'ctgA', start: 500, end: 800 },
+        ],
+        ...over,
+      },
+      parent,
+    }
+  }
+
+  /** A gene (id `gene-orxA`) with one transcript; returns both, like a right-click on the label and on a row. */
+  function gene(data: Record<string, unknown> = {}, transcriptData: Record<string, unknown> = {}) {
+    const g = new SimpleFeature({
+      id: 'g1',
+      data: {
+        refName: 'ctgA',
+        start: 100,
+        end: 900,
+        type: 'gene',
+        strand: 1,
+        id: 'gene-orxA',
+        subfeatures: [mrna(transcriptData).data],
+        ...data,
+      },
+    })
+    const t = g.children()?.[0] as SimpleFeature
+    return { gene: g, transcript: t }
+  }
+
+  let cleanup: (() => void)[] = []
+  afterEach(() => {
+    for (const fn of cleanup) fn()
+    cleanup = []
+  })
+
+  /** A bridge that maps `genes` to a set and whose last click was on base `clickBp` (an offset from the tracks area's left). */
+  async function setup(clickBp?: number) {
+    const h = harness()
+    await h.ready()
+    const view = h.state.session.view
+    const clear = vi.fn()
+    // The pixel (in view coordinates) whose base is clickBp, found through the view itself.
+    let px = 0
+    if (clickBp !== undefined) {
+      px = (clickBp - Number(view.pxToBp(0).coord)) / view.bpPerPx
+      while (Math.floor(view.pxToBp(px).coord) < clickBp) px += 0.25
+      while (Math.floor(view.pxToBp(px).coord) > clickBp) px -= 0.25
+      expect(Math.floor(view.pxToBp(px).coord)).toBe(clickBp)
+    }
+    let point: number | undefined = clickBp === undefined ? undefined : px
+    h.setBridge({
+      ...h.bridge,
+      annotationSetOfTrack: (id) => (id === 'genes' ? SET : undefined),
+      contextPoint: () => point,
+      clearContextPoint: () => {
+        point = undefined
+        clear()
+      },
+    })
+    const items = (display: any, feature: SimpleFeature | undefined): Item[] => {
+      display.setContextMenuFeature(feature)
+      return display.contextMenuItems()
+    }
+    const ours = (list: Item[]) => list.filter((i) => i.label.startsWith('Comment on this '))
+    return { h, items, ours, clear, setPoint: (p: number | undefined) => (point = p) }
+  }
+
+  it("a transcript row: the exon under the click, then the transcript; JBrowse's own items stay first", async () => {
+    const { h, items, ours } = await setup(250)
+    const { transcript } = gene()
+    const all = items(h.genesDisplay, transcript)
+    expect(ours(all).map((i) => i.label)).toEqual(['Comment on this exon', 'Comment on this transcript'])
+    // super items first, ours last
+    expect(all.slice(-2).map((i) => i.label)).toEqual(['Comment on this exon', 'Comment on this transcript'])
+    expect(all.length).toBeGreaterThan(2)
+    const [exon, whole] = ours(all)
+    exon.onClick()
+    whole.onClick()
+    expect(h.startDraft.mock.calls.map((c) => c[0])).toEqual([
+      {
+        kind: 'feature',
+        region: { refName: 'ctgA', start: 200, end: 300 },
+        claim: { annotationSetId: SET, featureId: GFF_ID, part: 'exon' },
+      },
+      {
+        kind: 'feature',
+        region: { refName: 'ctgA', start: 200, end: 800 },
+        claim: { annotationSetId: SET, featureId: GFF_ID, part: 'transcript' },
+      },
+    ])
+  })
+
+  it('the second exon, its first and last base, and the intron edges', async () => {
+    const cases: [number, string, number, number][] = [
+      [500, 'exon', 500, 800],
+      [799, 'exon', 500, 800],
+      [200, 'exon', 200, 300],
+      [299, 'exon', 200, 300],
+      [300, 'intron', 300, 500],
+      [499, 'intron', 300, 500],
+    ]
+    for (const [bp, part, start, end] of cases) {
+      const { h, items, ours } = await setup(bp)
+      items(h.genesDisplay, gene().transcript)
+      const list = ours(h.genesDisplay.contextMenuItems())
+      list[0]?.onClick()
+      expect(h.startDraft.mock.calls[0]?.[0], `bp ${String(bp)}`).toMatchObject({
+        region: { start, end },
+        claim: { part },
+      })
+      cleanup.forEach((fn) => {
+        fn()
+      })
+      cleanup = []
+    }
+  })
+
+  it('a click outside every exon and intron gives the transcript only', async () => {
+    const { h, items, ours } = await setup(850)
+    expect(ours(items(h.genesDisplay, gene().transcript)).map((i) => i.label)).toEqual(['Comment on this transcript'])
+  })
+
+  it('no context point gives the transcript only', async () => {
+    const { h, items, ours } = await setup(undefined)
+    expect(ours(items(h.genesDisplay, gene().transcript)).map((i) => i.label)).toEqual(['Comment on this transcript'])
+  })
+
+  it('a top-level feature: the gene first (its own span), then the part under the click', async () => {
+    const { h, items, ours } = await setup(250)
+    const list = ours(items(h.genesDisplay, gene({ subfeatures: undefined, end: 900 }).gene))
+    expect(list.map((i) => i.label)).toEqual(['Comment on this gene'])
+    list[0]?.onClick()
+    expect(h.startDraft).toHaveBeenCalledWith({
+      kind: 'feature',
+      region: { refName: 'ctgA', start: 100, end: 900 },
+      claim: { annotationSetId: SET, featureId: 'gene-orxA', part: 'gene' },
+    })
+  })
+
+  it('a top-level feature with exons of its own and a hit adds the exon (as for a gene-level exon row)', async () => {
+    const { h, items, ours } = await setup(250)
+    const g = new SimpleFeature({
+      id: 'g2',
+      data: {
+        refName: 'ctgA',
+        start: 100,
+        end: 900,
+        type: 'gene',
+        strand: 1,
+        id: 'gene-x',
+        subfeatures: [{ type: 'exon', refName: 'ctgA', start: 200, end: 300 }],
+      },
+    })
+    expect(ours(items(h.genesDisplay, g)).map((i) => i.label)).toEqual(['Comment on this gene', 'Comment on this exon'])
+  })
+
+  it('a gene right-clicked on its label: gene only, even with a point over a child exon', async () => {
+    const { h, items, ours } = await setup(250)
+    // JBrowse hands over the gene itself; its children are transcripts, not exons.
+    expect(ours(items(h.genesDisplay, gene().gene)).map((i) => i.label)).toEqual(['Comment on this gene'])
+  })
+
+  it('the claim and span are fixed when the menu is built, not when the item is clicked', async () => {
+    const { h, items, ours, setPoint } = await setup(250)
+    const list = ours(items(h.genesDisplay, gene().transcript))
+    setPoint(550)
+    h.genesDisplay.setContextMenuFeature(undefined)
+    list[0]?.onClick()
+    expect(h.startDraft.mock.calls[0]?.[0]).toMatchObject({ region: { start: 200, end: 300 }, claim: { part: 'exon' } })
+  })
+
+  it('no items on the comments track', async () => {
+    const { h } = await setup(250)
+    h.setBridge({ ...h.bridge, annotationSetOfTrack: () => SET, contextPoint: () => 250 })
+    h.display.setContextMenuFeature(gene().transcript)
+    expect((h.display.contextMenuItems() as Item[]).some((i) => i.label.startsWith('Comment on this '))).toBe(false)
+  })
+
+  it('no items on a track that is not an annotation set, nor on the sequence track', async () => {
+    const { h } = await setup(250)
+    h.setBridge({ ...h.bridge, annotationSetOfTrack: () => undefined, contextPoint: () => 250 })
+    h.genesDisplay.setContextMenuFeature(gene().transcript)
+    const labels = (h.genesDisplay.contextMenuItems() as Item[]).map((i) => i.label)
+    expect(labels.some((l) => l.startsWith('Comment on this '))).toBe(false)
+    expect(labels.length).toBeGreaterThan(0)
+    const seq = h.state.session.view.tracks.find((t: any) => t.configuration.trackId === 'seq').displays[0]
+    const seqItems: Item[] = typeof seq.contextMenuItems === 'function' ? seq.contextMenuItems() : []
+    expect(seqItems.some((i) => i.label.startsWith('Comment on this '))).toBe(false)
+  })
+
+  it.each([
+    ['no id attribute', undefined],
+    ['an empty id', ''],
+    ['a non-ASCII id', 'gène'],
+    ['a 256-character id', 'x'.repeat(256)],
+    ['a numeric id', 7],
+  ])('no items with %s', async (_n, id) => {
+    const { h, items, ours } = await setup(250)
+    expect(ours(items(h.genesDisplay, gene({}, { id }).transcript))).toEqual([])
+    expect(ours(items(h.genesDisplay, gene({ id }).gene))).toEqual([])
+  })
+
+  it('JBrowse items are still returned when we add none', async () => {
+    const { h, items } = await setup(250)
+    const labels = items(h.genesDisplay, gene({}, { id: undefined }).transcript).map((i) => i.label)
+    expect(labels.length).toBeGreaterThan(0)
+  })
+
+  it('an id of 255 characters works and is sent whole', async () => {
+    const id = 'x'.repeat(255)
+    const { h, items, ours } = await setup(undefined)
+    ours(items(h.genesDisplay, gene({}, { id }).transcript))[0]?.onClick()
+    expect(h.startDraft.mock.calls[0]?.[0].claim.featureId).toBe(id)
+  })
+
+  it('setContextMenuFeature(undefined) clears the click point; a feature does not', async () => {
+    const { h, clear } = await setup(250)
+    h.genesDisplay.setContextMenuFeature(gene().transcript)
+    expect(clear).not.toHaveBeenCalled()
+    h.genesDisplay.setContextMenuFeature(undefined)
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(h.genesDisplay.contextMenuFeature).toBeUndefined()
+  })
+
+  it('clearing also happens from the comments display, and JBrowse still clears its own state', async () => {
+    const { h, clear } = await setup(250)
+    h.display.setContextMenuFeature(gene().transcript)
+    h.display.setContextMenuFeature(undefined)
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(h.display.contextMenuFeature).toBeUndefined()
+  })
+
+  it('a stale point is gone for the next menu: after clearing, only the transcript is offered', async () => {
+    const { h, items, ours } = await setup(250)
+    items(h.genesDisplay, gene().transcript)
+    h.genesDisplay.setContextMenuFeature(undefined)
+    expect(ours(items(h.genesDisplay, gene().transcript)).map((i) => i.label)).toEqual(['Comment on this transcript'])
+  })
+
+  it('without a bridge: no items, no throw, and clearing is harmless', async () => {
+    const { h } = await setup(250)
+    h.setBridge(undefined)
+    h.genesDisplay.setContextMenuFeature(gene().transcript)
+    expect(() => h.genesDisplay.contextMenuItems()).not.toThrow()
+    expect(() => {
+      h.genesDisplay.setContextMenuFeature(undefined)
+    }).not.toThrow()
+  })
+
+  it('a feature with no parent id and no children (minimal gene) still offers the gene', async () => {
+    const { h, items, ours } = await setup(250)
+    const g = new SimpleFeature({ id: 'g3', data: { refName: 'ctgA', start: 10, end: 20, id: 'only' } })
+    expect(ours(items(h.genesDisplay, g)).map((i) => i.label)).toEqual(['Comment on this gene'])
+  })
+
+  it('an unstranded transcript offers the transcript only, even over an exon', async () => {
+    const { h, items, ours } = await setup(250)
+    expect(ours(items(h.genesDisplay, gene({}, { strand: 0 }).transcript)).map((i) => i.label)).toEqual([
+      'Comment on this transcript',
+    ])
+  })
+
+  it('a CDS or UTR subfeature (no exon children) offers nothing', async () => {
+    const { h, items, ours } = await setup(250)
+    const { transcript } = gene({}, { type: 'CDS', subfeatures: [] })
+    expect(ours(items(h.genesDisplay, transcript))).toEqual([])
+    const exonRow = gene({}, { type: 'exon', subfeatures: undefined }).transcript
+    expect(ours(items(h.genesDisplay, exonRow))).toEqual([])
+  })
+
+  it.each(['CDS', 'region', 'cDNA_match'])('a top-level %s offers no gene item', async (type) => {
+    const { h, items, ours } = await setup(250)
+    expect(ours(items(h.genesDisplay, gene({ type, subfeatures: undefined }).gene))).toEqual([])
+  })
+
+  it('overlapping exons: an exon inside the overlap, an intron only in a real gap', async () => {
+    const overlap = [
+      { type: 'exon', refName: 'ctgA', start: 200, end: 400 },
+      { type: 'exon', refName: 'ctgA', start: 300, end: 500 },
+      { type: 'exon', refName: 'ctgA', start: 600, end: 800 },
+    ]
+    const inOverlap = await setup(350)
+    expect(
+      inOverlap
+        .ours(inOverlap.items(inOverlap.h.genesDisplay, gene({}, { subfeatures: overlap }).transcript))
+        .map((i) => i.label),
+    ).toEqual(['Comment on this exon', 'Comment on this transcript'])
+    cleanup.forEach((fn) => {
+      fn()
+    })
+    const inGap = await setup(550)
+    const list = inGap.ours(inGap.items(inGap.h.genesDisplay, gene({}, { subfeatures: overlap }).transcript))
+    expect(list.map((i) => i.label)).toEqual(['Comment on this intron', 'Comment on this transcript'])
+    list[0]?.onClick()
+    expect(inGap.h.startDraft.mock.calls[0]?.[0].region).toEqual({ refName: 'ctgA', start: 500, end: 600 })
+  })
+
+  it('an id with a space is rejected', async () => {
+    const { h, items, ours } = await setup(250)
+    expect(ours(items(h.genesDisplay, gene({}, { id: 'rna XM' }).transcript))).toEqual([])
   })
 })

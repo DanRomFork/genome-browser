@@ -157,3 +157,132 @@ test.describe('creating a comment', () => {
       .toBe(true)
   })
 })
+
+// Right-click on an annotation feature. Spans and labels come from the tiny fixture (test/fixtures/generate-tiny.mjs),
+// and the label is the server's (D37): the frontend sends the GFF id, the part and the part's span.
+const ANNOTATION_TRACK = 'annotations-ncbi-refseq-e2e'
+const URL_FEATURES = `/?assembly=${ASSEMBLY}&loc=NC_000001.1:1..5000`
+const annotations = (page: Page) => new LinearGenomeView(page, { trackId: ANNOTATION_TRACK })
+
+async function openAnnotations(page: Page): Promise<LinearGenomeView> {
+  await page.goto(URL_FEATURES)
+  const view = annotations(page)
+  await expect(view.locationBox).toHaveValue(/\.\./)
+  await view.waitForFeatures()
+  await view.waitForBlocks()
+  return view
+}
+
+/**
+ * The 20-an-hour limit is per user (see apiAs for the full budget): the four right-click tests post one thread each per
+ * browser project. The plus-strand exon test is alice's; the other three are bob's.
+ */
+test.describe('commenting on a feature', () => {
+  test.setTimeout(120_000)
+  let owner: 'alice' | 'bob' = 'alice'
+  const attempted = new Set<string>()
+
+  test.beforeEach(({ page }) => {
+    attempted.clear()
+    page.on('request', (request) => {
+      const id = /\/api\/v1\/threads\/([0-9a-f-]{36})$/.exec(new URL(request.url()).pathname)?.[1]
+      if (id && request.method() === 'PUT') attempted.add(id)
+    })
+  })
+
+  test.afterEach(async () => {
+    if (attempted.size === 0) return
+    const api = await apiAs(owner)
+    for (const id of attempted) {
+      const response = await api.get(`/api/v1/threads/${id}`)
+      if (!response.ok()) continue
+      const thread = (await response.json()) as { comments: { id: string }[] }
+      for (const comment of thread.comments) await deleteComment(api, comment.id)
+    }
+    await api.dispose()
+    attempted.clear()
+  })
+
+  /** Chooses an item of the open context menu, checks the claim line, posts, and returns the opened thread's heading. */
+  async function post(page: Page, item: string, claim: RegExp): Promise<string> {
+    const panel = panelOf(page)
+    await annotations(page).menuItem(item).click()
+    await expect(panel.locator('.new-thread-claim')).toHaveText(claim)
+    // The label is the server's: the form shows only the claim.
+    await expect(panel.getByRole('heading', { level: 4 })).toHaveText(/^Comment on NC_000001\.1:/)
+    await panel.getByRole('textbox', { name: 'Comment' }).fill('About this feature.')
+    await panel.getByRole('button', { name: 'Post' }).click()
+    await expect.poll(() => threadParam(page)).not.toBeNull()
+    await expect(panel.locator('.comment-body')).toHaveText(['About this feature.'])
+    return (await panel.getByRole('heading', { level: 4 }).textContent()) ?? ''
+  }
+
+  test('right-click in an exon of a plus-strand transcript: "Comment on this exon" posts it, labelled by the server', async ({
+    page,
+    users,
+    signedIn,
+    pageProblems,
+  }) => {
+    owner = 'alice'
+    await signedIn(users.alice)
+    const view = await openAnnotations(page)
+    await view.rightClickRow(700, 0)
+    // JBrowse's own items are still there next to ours, and the transcript is offered too.
+    await expect(view.menuItem(/^Comment on this exon$/)).toBeVisible()
+    await expect(view.menuItem(/^Comment on this transcript$/)).toBeVisible()
+    await expect(view.menuItem(/^Comment on this (gene|intron)$/)).toHaveCount(0)
+    const all = await page.getByRole('menuitem').allTextContents()
+    expect(all.filter((t) => !t.startsWith('Comment on this ')).length).toBeGreaterThan(0)
+
+    const heading = await post(page, 'Comment on this exon', /^exon · rna-XM_900001\.1 · NC_000001\.1:601\.\.800$/)
+    expect(heading).toBe('exon 2 of transcript XM_900001.1 (gene orxA)')
+
+    // The server stored the exon's span.
+    const api = await apiAs('alice')
+    const stored = (await (await api.get(`/api/v1/threads/${threadParam(page) ?? ''}`)).json()) as {
+      sequence: string
+      start: number
+      end: number
+      feature_context: { part: string; feature_id: string }
+    }
+    await api.dispose()
+    expect(stored).toMatchObject({
+      sequence: 'NC_000001.1',
+      start: 600,
+      end: 800,
+      feature_context: { part: 'exon', feature_id: 'rna-XM_900001.1' },
+    })
+    expect(pageProblems.filter((p) => !(p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')))).toEqual([])
+  })
+
+  test('a minus-strand transcript is numbered from its own start', async ({ page, users, signedIn }) => {
+    owner = 'bob'
+    await signedIn(users.bob)
+    const view = await openAnnotations(page)
+    await view.rightClickRow(1700, 0)
+    const heading = await post(page, 'Comment on this exon', /^exon · rna-XM_900003\.1 · NC_000001\.1:1,601\.\.1,800$/)
+    expect(heading).toBe('exon 2 of transcript XM_900003.1 (gene orxB)')
+  })
+
+  test('right-click in an intron: "Comment on this intron"', async ({ page, users, signedIn }) => {
+    owner = 'bob'
+    await signedIn(users.bob)
+    const view = await openAnnotations(page)
+    await view.rightClickRow(500, 0)
+    await expect(view.menuItem(/^Comment on this exon$/)).toHaveCount(0)
+    await expect(view.menuItem(/^Comment on this transcript$/)).toBeVisible()
+    const heading = await post(page, 'Comment on this intron', /^intron · rna-XM_900001\.1 · NC_000001\.1:401\.\.600$/)
+    expect(heading).toBe('intron 1 of transcript XM_900001.1 (gene orxA)')
+  })
+
+  test('right-click on the gene label: "Comment on this gene"', async ({ page, users, signedIn }) => {
+    owner = 'bob'
+    await signedIn(users.bob)
+    const view = await openAnnotations(page)
+    await view.rightClickGeneLabel(300)
+    await expect(view.menuItem(/^Comment on this gene$/)).toBeVisible()
+    await expect(view.menuItem(/^Comment on this (exon|intron|transcript)$/)).toHaveCount(0)
+    const heading = await post(page, 'Comment on this gene', /^gene · gene-LOC900001 · NC_000001\.1:201\.\.1,400$/)
+    expect(heading).toBe('gene orxA')
+  })
+})

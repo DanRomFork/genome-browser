@@ -7,6 +7,7 @@ import { SimpleFeature, getContainingTrack, getContainingView, type Feature, typ
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { CommentsBridge } from '../comments/bridge'
+import { featureItems, type PlainFeature } from '../comments/featureParts'
 import { markerCountText, parseMarkerId } from '../comments/markers'
 import { COMMENTS_ADAPTER_TYPE, COMMENTS_TRACK_ID } from './viewOptions'
 
@@ -22,6 +23,7 @@ interface DisplayModel {
   trackMenuItems(): MenuItem[]
   contextMenuFeature: Feature | undefined
   setFeatureIdUnderMouse(id?: string): void
+  setContextMenuFeature(feature: Feature | undefined): void
 }
 
 interface ViewModel {
@@ -35,9 +37,60 @@ interface RubberBandViewModel {
   rubberBandMenuItems(): MenuItem[]
 }
 
-function isMarkerTrack(display: unknown): boolean {
+interface PxViewModel {
+  pxToBp(px: number): { coord: number }
+}
+
+function trackIdOf(display: unknown): string {
   const track = getContainingTrack(display) as unknown as { configuration: { trackId: string } }
-  return track.configuration.trackId === COMMENTS_TRACK_ID
+  return track.configuration.trackId
+}
+
+function isMarkerTrack(display: unknown): boolean {
+  return trackIdOf(display) === COMMENTS_TRACK_ID
+}
+
+/** The base under the last right-click, or undefined when no click was recorded. Read while the menu is built. */
+function clickedBase(display: unknown, bridge: CommentsBridge): number | undefined {
+  const offset = bridge.contextPoint()
+  if (offset === undefined) return undefined
+  const view = getContainingView(display) as unknown as PxViewModel
+  return Math.floor(view.pxToBp(offset).coord)
+}
+
+function plainFeature(feature: Feature): PlainFeature {
+  const id: unknown = feature.get('id')
+  return {
+    id,
+    start: feature.get('start'),
+    end: feature.get('end'),
+    hasParent: feature.parent?.() !== undefined,
+    type: feature.get('type') as unknown,
+    strand: feature.get('strand') as unknown,
+    children: (feature.children?.() ?? []).map((c) => ({
+      type: c.get('type') as unknown,
+      start: c.get('start'),
+      end: c.get('end'),
+    })),
+  }
+}
+
+/** "Comment on this …" items for a right-clicked annotation feature; the claim and span are fixed here, at menu build. */
+function commentItems(display: unknown, feature: Feature, bridge: CommentsBridge | undefined): MenuItem[] {
+  if (!bridge) return []
+  const annotationSetId = bridge.annotationSetOfTrack(trackIdOf(display))
+  if (annotationSetId === undefined) return []
+  const refName = feature.get('refName')
+  return featureItems(plainFeature(feature), clickedBase(display, bridge)).map((item) => ({
+    label: item.label,
+    onClick: () => {
+      bridge.startDraft({
+        kind: 'feature',
+        region: { refName, start: item.start, end: item.end },
+        claim: { annotationSetId, featureId: item.featureId, part: item.part },
+      })
+    },
+  }))
 }
 
 function zoomToBin(display: unknown, feature: Feature): void {
@@ -126,6 +179,7 @@ export function createCommentsPlugin(): {
             const superMenu = self.contextMenuItems.bind(self)
             const superTrackMenu = self.trackMenuItems.bind(self)
             const superHover = self.setFeatureIdUnderMouse.bind(self)
+            const superContext = self.setContextMenuFeature.bind(self)
             return {
               actions: {
                 // Only the thread id leaves for React; bins and "pointer left" both mean no preview.
@@ -134,6 +188,11 @@ export function createCommentsPlugin(): {
                   if (!isMarkerTrack(self)) return
                   const parsed = id === undefined ? undefined : parseMarkerId(id)
                   getBridge()?.hover(parsed?.kind === 'thread' ? parsed.threadId : undefined)
+                },
+                // A closed or emptied menu must not leave a click point for the next one.
+                setContextMenuFeature(feature: Feature | undefined) {
+                  superContext(feature)
+                  if (feature === undefined) getBridge()?.clearContextPoint()
                 },
                 selectFeature(feature: Feature) {
                   if (isMarkerTrack(self)) openMarker(self, feature, getBridge())
@@ -156,7 +215,9 @@ export function createCommentsPlugin(): {
                 },
                 contextMenuItems(): MenuItem[] {
                   const feature = self.contextMenuFeature
-                  if (!isMarkerTrack(self)) return superMenu()
+                  if (!isMarkerTrack(self)) {
+                    return feature ? [...superMenu(), ...commentItems(self, feature, getBridge())] : superMenu()
+                  }
                   if (!feature) return []
                   return [
                     {

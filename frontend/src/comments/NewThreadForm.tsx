@@ -70,10 +70,17 @@ export function NewThreadForm({
   }, [failures])
   const heading = `Comment on ${displayLocation(draft.target.region)}`
 
+  const { target } = draft
+  // The label ("exon 2 of …") is the server's, shown after posting; before that the claim is shown as given.
+  const claimed =
+    target.kind === 'feature'
+      ? `${target.claim.part} · ${target.claim.featureId} · ${displayLocation(target.region)}`
+      : undefined
   const notice = threadWaiting ? 'Post or cancel your comment to open that thread.' : draftNotice
   const header = (
     <>
       <h4>{heading}</h4>
+      {claimed !== undefined && <p className="new-thread-claim">{claimed}</p>}
       {notice !== undefined && <p role="status">{notice}</p>}
     </>
   )
