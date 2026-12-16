@@ -102,11 +102,29 @@ test.describe('comment markers', () => {
   })
 
   test('outside the thread span there is no marker row', async ({ page }) => {
-    await page.goto(`/?assembly=${ASSEMBLY}&loc=${SEQUENCE}:2001..4000`)
+    // Positive control: in a view that contains the thread, the same scan finds its row, so an empty scan below means
+    // something (not a page that never drew).
+    await page.goto(URL_AT)
     const view = markers(page)
-    await page.waitForLoadState('load')
-    // No feature is drawn on the comments track, so the overlay never appears.
-    await expect(view.trackById('comments')).toBeVisible()
-    await expect(view.trackById('comments').getByTestId('canvas-feature-overlay')).toHaveCount(0)
+    await view.waitForFeatures()
+    await view.waitForBlocks()
+    expect((await view.rowsAt(1200)).length).toBeGreaterThanOrEqual(1)
+
+    // Move to a view left of which the thread lies, and wait for its markers answer and the drawn blocks.
+    const answered = page.waitForResponse((r) => r.url().includes('/markers?') && r.status() === 200)
+    await view.goTo(`${SEQUENCE}:2001..4000`)
+    await answered
+    await view.waitForBlocks()
+    // The thread (1,001..1,400) lies left of the view, but JBrowse also renders blocks beyond the edges (their number
+    // depends on the browser's layout), so count what the visible part of the track shows, not the overlays in the DOM:
+    // hovering across the view finds no highlight. A position no block holds an overlay for has no row either (an
+    // empty track draws no overlay).
+    for (const bp of [2200, 2600, 3000, 3400, 3800]) {
+      const rows = await view.rowsAt(bp).catch((error: unknown) => {
+        if (error instanceof Error && error.message.startsWith('no overlay block')) return []
+        throw error
+      })
+      expect(rows, `rows at ${String(bp)}`).toEqual([])
+    }
   })
 })

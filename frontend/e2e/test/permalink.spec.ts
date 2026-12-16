@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { apiAs, createThread, deleteComment, type CreatedThread } from '../support/comments.ts'
+import { apiAs, createThread, deleteComment, isAbortNoise, type CreatedThread } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
@@ -9,7 +9,6 @@ const SEQUENCE = 'NC_000002.1'
 // 0-based, half-open. Its own sequence, apart from the other specs' threads on NC_000001.1: 2,501..2,600 (1-based).
 const SPAN = { start: 2500, end: 2600 }
 const BODY = 'A thread reached by its share link.'
-const ABORTED = /ERR_ABORTED|NS_BINDING_ABORTED|cancelled|JSHandle@object/i
 
 const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Comments' })
 
@@ -54,7 +53,7 @@ test.describe('the thread permalink /t/{id}', () => {
     await view.waitForRegion((r) => r.refName === SEQUENCE && r.start <= SPAN.start && r.end >= SPAN.end)
     await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Sign in' })).toBeVisible()
 
-    expect(pageProblems.filter((p) => !ABORTED.test(p))).toEqual([])
+    expect(pageProblems.filter((p) => !isAbortNoise(p))).toEqual([])
   })
 
   test('an unknown thread id says so, with a link back to the genome view', async ({ page, pageProblems }) => {
@@ -63,7 +62,7 @@ test.describe('the thread permalink /t/{id}', () => {
     expect(new URL(page.url()).pathname).toMatch(/^\/t\//)
     // The 404 is logged by the browser by design: drop what it added, nothing else.
     const deliberate = pageProblems.splice(0)
-    for (const problem of deliberate.filter((p) => !ABORTED.test(p))) expect(problem).toMatch(/\b404\b/)
+    for (const problem of deliberate.filter((p) => !isAbortNoise(p))) expect(problem).toMatch(/\b404\b/)
     await page.getByRole('link', { name: 'Back to the genome view' }).click()
     await expect.poll(() => new URL(page.url()).pathname).toBe('/')
   })

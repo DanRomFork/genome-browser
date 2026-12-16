@@ -114,7 +114,11 @@ test.describe('alignment records are hidden', () => {
   test('render proof: the alignment row is drawn without the display filters and hidden with them', async ({
     page,
     context,
+    browserName,
   }) => {
+    // Two page loads and two hover scans down the block: about 12 s on Chromium and Firefox, about 33 s on WebKit
+    // (measured), which is over the default 30 s. slow() triples the timeout on WebKit only.
+    test.slow(browserName === 'webkit', 'WebKit takes about 33 s here')
     const unfiltered = await openWithAlignmentRow(page, false)
     const withRow = await orxARows(unfiltered)
     const other = await context.newPage()

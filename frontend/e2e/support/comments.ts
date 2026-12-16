@@ -31,6 +31,31 @@ export async function createThread(
   return { threadId, commentId: first.id }
 }
 
+/**
+ * A failed-request entry of `pageProblems` for a markers request the page aborted on purpose (a refresh cancels the one
+ * in flight with an AbortController). The error text differs per browser: Chromium net::ERR_ABORTED, Firefox
+ * NS_BINDING_ABORTED, WebKit "Load request cancelled".
+ */
+export const isMarkersAbort = (problem: string): boolean =>
+  problem.startsWith('request failed:') &&
+  problem.includes('/markers?') &&
+  /\((net::ERR_ABORTED|NS_BINDING_ABORTED|Load request cancelled|cancelled)\)$/.test(problem)
+
+/**
+ * Noise from loads cancelled when the page navigates away: failed-request wordings per browser, and a console error
+ * that Firefox logs from JBrowse's shared chunk (assets/Palette-*.js) whose text is only "Error" (or an object handle).
+ * Our code does not log the Firefox one (src logs console.error only in ErrorBoundary, for render errors). WebKit
+ * rejects a lazy route chunk that a full page.goto cancels ("Importing a module script failed."); our ErrorBoundary
+ * then logs that, with the component stack, on the page being left. WebKit also reports an API fetch that the
+ * navigation cancels (assemblies, jbrowse-config) as a page error ending "due to access control checks.". The console forms are matched by text and source
+ * together, never by the bare word "Error".
+ */
+export const isAbortNoise = (problem: string): boolean =>
+  /ERR_ABORTED|NS_BINDING_ABORTED|cancelled/i.test(problem) ||
+  /^pageerror: .*\/api\/v1\/[^ ]* due to access control checks\.$/.test(problem) ||
+  /^console: TypeError: Importing a module script failed\./.test(problem) ||
+  /^console: (Error|JSHandle@object)( \[[^\]]*\/assets\/Palette-[^\]/]*\.js:\d+\])?$/.test(problem)
+
 /** Deletes a comment (its thread disappears from the markers when no visible comment is left). */
 export async function deleteComment(request: APIRequestContext, commentId: string): Promise<void> {
   const response = await request.delete(`/api/v1/comments/${commentId}`, {

@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test'
-import { createThread, throwawayUser, type CreatedThread, type ThrowawayUser } from '../support/comments.ts'
+import {
+  createThread,
+  isMarkersAbort,
+  throwawayUser,
+  type CreatedThread,
+  type ThrowawayUser,
+} from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
@@ -118,8 +124,7 @@ test.describe('reply and delete', () => {
     // refetch after the last delete is answered 410 on purpose; browsers log that as a console error (the wording
     // differs), but only after that delete.
     const expected = (p: string, i: number) =>
-      (p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')) ||
-      (i >= before && p.startsWith('console:') && /\b410\b/.test(p))
+      isMarkersAbort(p) || (i >= before && p.startsWith('console:') && /\b410\b/.test(p))
     expect(pageProblems.filter((p, i) => !expected(p, i))).toEqual([])
   })
 })

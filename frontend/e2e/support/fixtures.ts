@@ -68,7 +68,10 @@ export const test = base.extend<Fixtures>({
     const origin = new URL(baseURL ?? 'https://localhost:8443').origin
     const problems: string[] = []
     page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`console: ${message.text()}`)
+      if (message.type() !== 'error') return
+      // The location (url:line) is appended after the text, so filters on the text still match.
+      const { url, lineNumber } = message.location()
+      problems.push(`console: ${message.text()}${url ? ` [${url}:${String(lineNumber)}]` : ''}`)
     })
     page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
     page.on('requestfailed', (request) => {

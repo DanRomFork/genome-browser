@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { baseURL } from '../support/base-url.ts'
+import { isAbortNoise } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { inviteLink, resetLink } from '../support/invites.ts'
 
@@ -14,10 +15,6 @@ const P1 = 'the first e2e passphrase'
 const P2 = 'the second e2e passphrase'
 const P3 = 'the third e2e passphrase'
 const NAME = 'Flow Person'
-
-// Navigating away from the genome page cancels its loads in flight; that is not a failure. Firefox reports one such
-// abort inside JBrowse as a console error whose only text is an object handle (seen at '/', source Palette-*.js).
-const ABORTED = /ERR_ABORTED|NS_BINDING_ABORTED|cancelled|JSHandle@object/i
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Account' })
 
@@ -99,7 +96,7 @@ test('invite, sign up, sign out, sign in, change password, reset link, delete: o
   await signIn(page, email, P3)
   await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
   const deliberate = pageProblems.splice(mark)
-  for (const problem of deliberate.filter((p) => !ABORTED.test(p)))
+  for (const problem of deliberate.filter((p) => !isAbortNoise(p)))
     expect(problem).toMatch(/401|Unauthorized|status of 4/i)
-  expect(pageProblems.filter((p) => !ABORTED.test(p))).toEqual([])
+  expect(pageProblems.filter((p) => !isAbortNoise(p))).toEqual([])
 })

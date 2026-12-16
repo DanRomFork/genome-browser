@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.48 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.49 · 2026-12-16 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.49:**
+- F3.10: the e2e create flows (rubber band, right-click on exon, minus-strand exon, intron and gene label, the "New comment…" dialog, signed-out "Sign in to comment" and the started comment coming back after sign-in) pass on Chromium, Firefox and WebKit, each project on its own stack. Console problems in e2e carry their source location; the navigation-abort noise each browser reports (Firefox's bare "Error" from a JBrowse chunk, WebKit's cancelled module and fetch wording) is filtered by shape and source, never by a bare word.
 
 **Changes in v0.48:**
 - F3.12: the Comments panel lists either the comments in view or all comments on the genome (FR17), newest activity first, 50 at a time with "Load more" (the `listThreads` cursor). A thread that gets a reply while someone pages moves before the cursor and is skipped until the list is shown again (the keyset trade-off, §4); an expired or rejected cursor starts the list again from the top. The list loads fresh each time it is shown.

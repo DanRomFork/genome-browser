@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { apiAs, deleteComment, throwawayUser, type ThrowawayUser } from '../support/comments.ts'
+import { apiAs, deleteComment, isMarkersAbort, throwawayUser, type ThrowawayUser } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
@@ -108,7 +108,7 @@ test.describe('creating a comment', () => {
     const mid = Math.floor((start1 - 1 + end1) / 2)
     expect((await view.rowsAt(mid)).length).toBeGreaterThan(0)
     // A refresh aborts the in-flight markers request on purpose (AbortController), which the browser reports as failed.
-    expect(pageProblems.filter((p) => !(p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')))).toEqual([])
+    expect(pageProblems.filter((p) => !isMarkersAbort(p))).toEqual([])
   })
 
   test('the new thread is also in the in-view list after closing it', async ({ page, users, signedIn }) => {
@@ -155,6 +155,37 @@ test.describe('creating a comment', () => {
           .startsWith(`/signin ${here.pathname}${here.search}`)
       })
       .toBe(true)
+  })
+
+  // The draft round trip without a form login (the login budget per project is used up, see account-flow.spec.ts):
+  // the click on "Sign in to comment" keeps the draft in sessionStorage; the session cookie is then added as the
+  // signedIn fixture does and /signin reloaded, which finds a signed-in session and returns to `next` as a successful
+  // sign-in would. The reload keeps sessionStorage (the same tab).
+  test('after "Sign in to comment" and signing in, the started comment comes back', async ({
+    page,
+    users,
+    signedIn,
+  }) => {
+    // Anonymous until alice's cookie is added below.
+    await page.context().clearCookies()
+    await page.goto(URL_AT)
+    const panel = panelOf(page)
+    await commentOnRange(page)
+    const heading = panel.getByRole('heading', { level: 4 })
+    await expect(heading).toHaveText(new RegExp(`^Comment on ${SEQUENCE}:[\\d,]+\\.\\.[\\d,]+$`))
+    const before = (await heading.textContent()) ?? ''
+    await panel.getByRole('link', { name: 'Sign in to comment' }).click()
+    await expect(page).toHaveURL(/\/signin\?/)
+
+    await signedIn(users.alice)
+    await page.reload()
+
+    await expect(page).toHaveURL(/^[^?]*\/\?assembly=/)
+    await expect(panel.getByRole('textbox', { name: 'Comment' })).toBeVisible()
+    await expect(panel.getByRole('heading', { level: 4 })).toHaveText(before)
+    await expect(panel.getByRole('textbox', { name: 'Location' })).toHaveValue(before.replace('Comment on ', ''))
+    await panel.getByRole('button', { name: 'Cancel' }).click()
+    await expect(panel.getByRole('textbox', { name: 'Comment' })).toHaveCount(0)
   })
 })
 
@@ -252,7 +283,7 @@ test.describe('commenting on a feature', () => {
       end: 800,
       feature_context: { part: 'exon', feature_id: 'rna-XM_900001.1' },
     })
-    expect(pageProblems.filter((p) => !(p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')))).toEqual([])
+    expect(pageProblems.filter((p) => !isMarkersAbort(p))).toEqual([])
   })
 
   test('a minus-strand transcript is numbered from its own start', async ({ page, users, signedIn }) => {
@@ -365,7 +396,7 @@ test.describe('coordinate entry', () => {
     await view.waitForFeatures()
     await view.waitForBlocks()
     expect((await view.rowsAt(1300)).length).toBeGreaterThan(0)
-    expect(pageProblems.filter((p) => !(p.includes('/markers?') && p.endsWith('(net::ERR_ABORTED)')))).toEqual([])
+    expect(pageProblems.filter((p) => !isMarkersAbort(p))).toEqual([])
   })
 
   test('a bad location shows an inline error, sends nothing, and can be fixed in place', async ({ page, signedIn }) => {
