@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.61 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.62 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.62:**
+- F6.1: a "Chromosome" dropdown beside the Genome dropdown lists the assembly's RefSeq chromosomes (`NC_` names, with their first alias, e.g. "NC_051861.1 (Chr1)"); choosing one shows the whole chromosome, keeps an open thread, and adds no history entry (the URL follows by replace, as for a pan). On a scaffold it shows "Other sequence"; with no `NC_` sequences it is hidden. Scaffolds stay reachable through the location box (maintainer request after the dry run). Fixed with it: moving the view to another sequence (this list, and "Show in view" for a thread on a different sequence) failed silently, because JBrowse's `navTo` only searches the sequence shown; the shared helper now uses `navToLocations`.
 
 **Changes in v0.61:**
 - F5.3: the Nightly jobs pass locally (Firefox and WebKit e2e, 110 tests each; dependency audit clean). The first run on GitHub waits for the maintainer's push; the checklist is in the implementation plan under F5.3.

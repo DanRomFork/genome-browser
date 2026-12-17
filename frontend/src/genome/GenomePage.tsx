@@ -13,6 +13,10 @@ export default function GenomePage() {
   const location = useLocation()
   // Last location the view reported per genome, so switching back returns to the same place. Not persisted.
   const lastLoc = useRef(new Map<string, string>())
+  const navigate = useRef<((region: Region) => void) | undefined>(undefined)
+  const registerNavigate = useCallback((go: ((region: Region) => void) | undefined) => {
+    navigate.current = go
+  }, [])
   const load = useCallback((signal: AbortSignal) => catalog.listAssemblies(signal), [catalog])
   const assemblies = useAsync(load)
 
@@ -50,6 +54,12 @@ export default function GenomePage() {
     )
   }
 
+  // The reference name in view, as the view last mirrored it into the URL; before that, where the page opens.
+  const parsedLoc = parseLocation(params.get('loc') ?? '')
+  const viewRefName =
+    (parsedLoc && resolveLocation(parsedLoc, assembly.sequences)?.refName) ??
+    (assembly.sequences.length > 0 ? defaultLocation(assembly.sequences).refName : '')
+
   // Push, not replace: Back closes the thread. Other parameters and location.state are kept.
   const setThread = (id: string | undefined) => {
     if (id !== undefined && id === params.get('thread')) return // already open: no duplicate history entry
@@ -75,9 +85,17 @@ export default function GenomePage() {
           const remembered = lastLoc.current.get(accession)
           setParams(remembered === undefined ? { assembly: accession } : { assembly: accession, loc: remembered })
         }}
+        sequences={assembly.sequences}
+        viewRefName={viewRefName}
+        // The view owns its location, so this moves the view and the URL follows by replace, as for a pan or
+        // "Show in view": the jump adds no history entry. `thread` stays open.
+        onSelectChromosome={(s) => {
+          navigate.current?.({ refName: s.name, start: 0, end: s.length })
+        }}
       />
       <AssemblyPage
         key={assembly.accession}
+        registerNavigate={registerNavigate}
         assembly={assembly}
         loc={params.get('loc')}
         thread={params.get('thread') ?? undefined}
@@ -117,7 +135,9 @@ function AssemblyPage({
   onOpenThread,
   onCloseThread,
   onLocationChange,
+  registerNavigate,
 }: {
+  registerNavigate: (go: ((region: Region) => void) | undefined) => void
   assembly: Assembly
   loc: string | null
   thread: string | undefined
@@ -158,6 +178,7 @@ function AssemblyPage({
           thread={thread}
           onOpenThread={onOpenThread}
           onCloseThread={onCloseThread}
+          registerNavigate={registerNavigate}
         />
       </section>
     </>

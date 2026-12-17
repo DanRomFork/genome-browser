@@ -23,6 +23,7 @@ const SPIKE_LOC = 'NC_000001.1:2001..3000'
 const BODY = `A spike thread seen from the other genome. [${String(Date.now())}]`
 
 const select = (page: Page) => page.getByRole('combobox', { name: 'Genome' })
+const chromosome = (page: Page) => page.getByRole('combobox', { name: 'Chromosome' })
 const annotations = (page: Page) => new LinearGenomeView(page, { trackId: TRACK })
 const comments = (page: Page) => new LinearGenomeView(page, { trackId: 'comments' })
 const problemsOf = (problems: string[]): string[] => problems.filter((p) => !isAbortNoise(p) && !isMarkersAbort(p))
@@ -213,6 +214,64 @@ test.describe('assembly switcher with two genomes', () => {
     await page.waitForTimeout(1500)
     expect(locParam()).toBe(TINY2_PLACE)
     await expect(view.locationBox).toHaveValue('NC_000011.1:1,501..2,500')
+    expect(problemsOf(pageProblems)).toEqual([])
+  })
+
+  test('the Chromosome list shows the chromosomes, not the scaffold, and follows the genome', async ({
+    page,
+    pageProblems,
+  }) => {
+    await page.goto('/')
+    await annotations(page).waitForFeatures()
+    // Names with an optional first alias; the scaffold NW_000003.1 stays out of the list.
+    const options = chromosome(page).getByRole('option')
+    await expect(options).toHaveCount(2)
+    await expect(options.nth(0)).toHaveText(/^NC_000001\.1( \(.+\))?$/)
+    await expect(options.nth(1)).toHaveText(/^NC_000002\.1( \(.+\))?$/)
+    await expect(chromosome(page)).toHaveValue('NC_000001.1')
+    await expect(chromosome(page).getByRole('option', { name: /NW_000003/ })).toHaveCount(0)
+
+    await select(page).selectOption(TINY2)
+    await expect(select(page)).toHaveValue(TINY2)
+    await expect(annotations(page).locationBox).toHaveValue('NC_000011.1:1..4,000')
+    const tiny2 = chromosome(page).getByRole('option')
+    await expect(tiny2).toHaveCount(1)
+    await expect(tiny2.first()).toHaveText(/^NC_000011\.1( \(.+\))?$/)
+    await expect(chromosome(page)).toHaveValue('NC_000011.1')
+    expect(problemsOf(pageProblems)).toEqual([])
+  })
+
+  test('choosing a chromosome shows all of it, replaces the URL loc, keeps the thread, and Other sequence shows on a scaffold', async ({
+    page,
+    pageProblems,
+  }) => {
+    if (!thread) throw new Error('no thread')
+    const view = annotations(page)
+    const param = (name: string) => new URL(page.url()).searchParams.get(name)
+    await page.goto(`/?assembly=${SPIKE}&loc=${SPIKE_LOC}&thread=${thread.threadId}`)
+    await view.waitForFeatures()
+    await expect(view.locationBox).toHaveValue('NC_000001.1:2,001..3,000')
+    await expect(page.getByRole('complementary', { name: 'Comments' }).locator('.comment-body')).toHaveText([BODY])
+    const historyBefore = await page.evaluate(() => window.history.length)
+
+    await chromosome(page).selectOption('NC_000002.1')
+    await expect(view.locationBox).toHaveValue('NC_000002.1:1..3,000')
+    await expect(chromosome(page)).toHaveValue('NC_000002.1')
+    await expect.poll(() => param('loc')).toBe('NC_000002.1:1..3000')
+    expect(param('thread')).toBe(thread.threadId)
+    await expect(page.getByRole('complementary', { name: 'Comments' }).locator('.comment-body')).toHaveText([BODY])
+    expect(await page.evaluate(() => window.history.length)).toBe(historyBefore)
+
+    // A scaffold is reached through the location box; the list then shows it is not a chromosome.
+    await view.goTo('NW_000003.1:1..500')
+    await expect(view.locationBox).toHaveValue('NW_000003.1:1..500')
+    await expect(chromosome(page).getByRole('option', { name: 'Other sequence' })).toBeAttached()
+    await expect(chromosome(page)).toHaveValue('')
+    await expect(chromosome(page).getByRole('option', { name: 'Other sequence' })).toBeDisabled()
+
+    await chromosome(page).selectOption('NC_000001.1')
+    await expect(view.locationBox).toHaveValue('NC_000001.1:1..5,000')
+    await expect(chromosome(page).getByRole('option', { name: 'Other sequence' })).toHaveCount(0)
     expect(problemsOf(pageProblems)).toEqual([])
   })
 })

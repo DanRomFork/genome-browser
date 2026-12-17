@@ -92,9 +92,11 @@ export default function GenomeView({
   thread,
   onOpenThread,
   onCloseThread,
+  registerNavigate,
 }: {
   assembly: Assembly
   config: JBrowseConfig
+  registerNavigate?: (go: ((region: Region) => void) | undefined) => void
   initialLocation: Region
   onLocationChange?: (r: Region) => void
   /** The open thread (`?thread=`); opening and closing write the URL. */
@@ -186,6 +188,13 @@ export default function GenomeView({
     },
     [commentsPlugin, viewState],
   )
+  // Lets the page's chromosome list move the view; the view then reports the new location as for any move.
+  useEffect(() => {
+    registerNavigate?.((region) => {
+      navigateTo(viewState, region)
+    })
+    return () => registerNavigate?.(undefined)
+  }, [registerNavigate, viewState])
   const inCommentsTrack = useCallback(
     (target: EventTarget | null) => isInTrack(target, viewState, COMMENTS_TRACK_ID),
     [viewState],

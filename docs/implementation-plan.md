@@ -6,7 +6,7 @@ v0.3 · 2026-12-05 · Builds on `docs/high-level-design.md` (v0.6) and `docs/sys
 
 **Changes in v0.2:** one maintainer, with development done by AI agents; no time budget and no day-based schedule. Backend first: milestones B0–B6, then frontend F0–F5. Test strategy in D29. Phase 0 (scaffold) and Phase 1 (spike) are done; spike results are in `docs/spike-results.md`.
 
-**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). F3: F3.1, F3.2a, F3.2b, F3.3a, F3.3b, F3.7, F3.9, F3.4a, F3.4b, F3.5, F3.8, F3.6, F3.12, F3.10 and F3.11 done: F3 complete. F4: F4.1a, F4.1b, F4.2a, F4.2b and F4.3 done: F4 complete. F5: F5.1a, F5.1b, F5.1c, F5.4, F5.2 and F5.3 (locally) done. Next: the maintainer pushes and runs Nightly by hand (F5.3 checklist), then F5.5.
+**Status:** P, B0–B6, F0, F1 and F2 done (F2's CI run is pending the maintainer's push). F3: F3.1, F3.2a, F3.2b, F3.3a, F3.3b, F3.7, F3.9, F3.4a, F3.4b, F3.5, F3.8, F3.6, F3.12, F3.10 and F3.11 done: F3 complete. F4: F4.1a, F4.1b, F4.2a, F4.2b and F4.3 done: F4 complete. F5: F5.1a, F5.1b, F5.1c, F5.4, F5.2 and F5.3 (locally) done. Next: the maintainer pushes and runs Nightly by hand (F5.3 checklist), then F5.5. F6 (maintainer follow-ups): F6.1 done; next F6.2.
 
 ## How the work runs
 
@@ -254,6 +254,11 @@ Assertions are on the DOM and the API, never on canvas pixels. Not tested: JBrow
 - **F5.5** Clean-checkout dry run *(manual)*.
 
 **Done when:** a clean checkout runs the demo with three commands (start, import, seed), verified by the maintainer; the nightly run is green.
+
+### F6 Follow-ups from the dry run (maintainer, 2026-12-17)
+
+- **F6.1** A "Chromosome" dropdown next to the Genome dropdown, listing the chromosomes only (RefSeq `NC_` sequences); choosing one shows the whole chromosome. Scaffolds stay reachable through the location box.
+- **F6.2** The New comment form's single Location field becomes Sequence (dropdown, chromosomes first), Start and End, wide enough for 9-digit positions; the rubber band fills all three; the same checks as today.
 
 ---
 

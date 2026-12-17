@@ -55,11 +55,18 @@ interface AssemblyLike {
 
 /**
  * Moves the view to a region (0-based, half-open), clamped to the sequence: JBrowse refuses a region that runs past
- * the sequence's end (e.g. a padded thread span near the end). A failing navigation is ignored.
+ * the sequence's end (e.g. a padded thread span near the end). Works across sequences: `navToLocations` replaces the
+ * displayed region, where `navTo` only searches the sequence already shown. It settles asynchronously; a failing
+ * navigation is ignored.
  */
 export function navigateTo(state: ViewState, region: { refName: string; start: number; end: number }): void {
   const s = state as {
-    session?: { view?: { assemblyNames?: string[]; navTo(query: typeof region): void } }
+    session?: {
+      view?: {
+        assemblyNames?: string[]
+        navToLocations(regions: (typeof region & { assemblyName?: string })[], assemblyName?: string): Promise<void>
+      }
+    }
     assemblyManager?: { get(name: string): AssemblyLike | undefined }
   }
   const view = s.session?.view
@@ -70,10 +77,13 @@ export function navigateTo(state: ViewState, region: { refName: string; start: n
   const length = assembly?.regions?.find((r) => r.refName === canonical)?.end
   const start = Math.max(0, region.start)
   const end = length === undefined ? region.end : Math.min(region.end, length)
+  const target = { refName: canonical, start: Math.min(start, end - 1), end, assemblyName: name }
   try {
-    view.navTo({ refName: region.refName, start: Math.min(start, end - 1), end })
+    view.navToLocations([target], name).catch(() => {
+      // an unloaded assembly or an unknown reference name: the click does nothing
+    })
   } catch {
-    // an unloaded assembly or an unknown reference name: the click does nothing
+    // the same, thrown before the promise
   }
 }
 

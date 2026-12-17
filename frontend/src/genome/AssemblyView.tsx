@@ -19,7 +19,9 @@ export function AssemblyView({
   thread,
   onOpenThread,
   onCloseThread,
+  registerNavigate,
 }: {
+  registerNavigate?: (go: ((region: Region) => void) | undefined) => void
   assembly: Assembly
   initialLocation: Region
   onLocationChange?: (r: Region) => void
@@ -86,6 +88,7 @@ export function AssemblyView({
           thread={thread}
           onOpenThread={onOpenThread}
           onCloseThread={onCloseThread}
+          registerNavigate={registerNavigate}
         />
       </Suspense>
     </ErrorBoundary>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ import { fakeAccounts, fakeComments } from '../support/fakeApi'
 
 // GenomePage is under test, not the view: a stand-in that shows what it was given and counts mounts.
 const mounts: string[] = []
+const navigateCalls: Region[] = []
 const views: {
   accession: string
   initialLocation: Region
@@ -29,7 +30,9 @@ vi.mock('../../src/genome/AssemblyView', () => ({
     thread,
     onOpenThread,
     onCloseThread,
+    registerNavigate,
   }: {
+    registerNavigate?: (go: ((region: Region) => void) | undefined) => void
     assembly: Assembly
     initialLocation: Region
     onLocationChange?: (r: Region) => void
@@ -48,6 +51,10 @@ vi.mock('../../src/genome/AssemblyView', () => ({
     useEffect(() => {
       mounts.push(assembly.accession)
     }, [assembly.accession])
+    useEffect(() => {
+      registerNavigate?.((r) => navigateCalls.push(r))
+      return () => registerNavigate?.(undefined)
+    }, [registerNavigate])
     return (
       <p>
         {assembly.accession} at {formatLocation(initialLocation)}
@@ -269,7 +276,7 @@ describe('GenomePage', () => {
       )
     }
 
-    function renderWithProbe(url: string, listAssemblies: () => Promise<Assembly[]>) {
+    function renderWithProbe(url: string, listAssemblies: () => Promise<Assembly[]>, before?: string) {
       const api: Api = {
         comments: fakeComments(),
         accounts: fakeAccounts(),
@@ -277,7 +284,7 @@ describe('GenomePage', () => {
       }
       render(
         <ApiProvider api={api}>
-          <MemoryRouter initialEntries={[url]}>
+          <MemoryRouter initialEntries={before === undefined ? [url] : [before, url]}>
             <Probe />
             <GenomePage />
           </MemoryRouter>
@@ -291,7 +298,7 @@ describe('GenomePage', () => {
       renderWithProbe('/?assembly=GCF_000000002.1', list(first, second))
       const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Genome' })
       expect(select.value).toBe('GCF_000000002.1')
-      expect(screen.getAllByRole('option')).toHaveLength(2)
+      expect(within(select).getAllByRole('option')).toHaveLength(2)
     })
 
     it('selects the first assembly when none is requested', async () => {
@@ -317,6 +324,70 @@ describe('GenomePage', () => {
       await screen.findByText('GCF_000000001.1 at NC_000002.1:1001..2000')
       expect(url()).toBe('/?assembly=GCF_000000001.1&loc=NC_000002.1:1001..2000')
       expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Genome' }).value).toBe('GCF_000000001.1')
+    })
+
+    describe('chromosome list', () => {
+      const chromosome = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Chromosome' })
+
+      it("lists the chromosomes and selects the default location's one", async () => {
+        renderWithProbe('/', list(first, second))
+        await screen.findByRole('combobox', { name: 'Chromosome' })
+        expect(
+          within(chromosome())
+            .getAllByRole('option')
+            .map((o) => o.textContent),
+        ).toEqual(['NC_000001.1 (1)', 'NC_000002.1 (2)'])
+        expect(chromosome().value).toBe('NC_000001.1')
+      })
+
+      it('follows the chromosome in the URL loc', async () => {
+        renderWithProbe('/?assembly=GCF_000000001.1&loc=NC_000002.1:1001..2000', list(first, second))
+        await screen.findByRole('combobox', { name: 'Chromosome' })
+        expect(chromosome().value).toBe('NC_000002.1')
+      })
+
+      it('resolves an alias in the URL loc to the canonical name', async () => {
+        renderWithProbe('/?assembly=GCF_000000001.1&loc=2:1001..2000', list(first, second))
+        await screen.findByRole('combobox', { name: 'Chromosome' })
+        expect(chromosome().value).toBe('NC_000002.1')
+        expect(screen.queryByRole('option', { name: 'Other sequence' })).toBeNull()
+      })
+
+      it('shows "Other sequence" for a scaffold in the loc', async () => {
+        const withScaffold: Assembly = {
+          ...first,
+          sequences: [...first.sequences, { name: 'NW_000003.1', length: 900, aliases: [] }],
+        }
+        renderWithProbe('/?assembly=GCF_000000001.1&loc=NW_000003.1:1..500', list(withScaffold))
+        await screen.findByRole('combobox', { name: 'Chromosome' })
+        expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Other sequence' }).selected).toBe(true)
+      })
+
+      it('is hidden when the assembly has no NC_ sequences', async () => {
+        const scaffolds: Assembly = { ...first, sequences: [{ name: 'NW_000003.1', length: 900, aliases: [] }] }
+        renderWithProbe('/', list(scaffolds))
+        await screen.findByRole('combobox', { name: 'Genome' })
+        expect(screen.queryByRole('combobox', { name: 'Chromosome' })).toBeNull()
+      })
+
+      it('choosing one calls the registered navigate with the whole sequence, with no history entry', async () => {
+        const user = userEvent.setup()
+        navigateCalls.length = 0
+        renderWithProbe('/?assembly=GCF_000000001.1&thread=t1', list(first, second), '/earlier')
+        await screen.findByRole('combobox', { name: 'Chromosome' })
+        await waitFor(() => {
+          expect(chromosome().value).toBe('NC_000001.1')
+        })
+        const before = url()
+        await user.selectOptions(chromosome(), 'NC_000002.1')
+        expect(navigateCalls).toEqual([{ refName: 'NC_000002.1', start: 0, end: 200_000 }])
+        // The view owns the location and reports it back; the page itself changes neither URL nor history.
+        expect(url()).toBe(before)
+        expect(url()).toContain('thread=t1')
+        // Nothing was pushed: one Back leaves the page for the entry before it.
+        await user.click(screen.getByRole('button', { name: 'back' }))
+        expect(url()).toBe('/earlier')
+      })
     })
 
     it('is absent while loading', () => {
