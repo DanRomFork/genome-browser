@@ -109,6 +109,7 @@ export async function reply(request: APIRequestContext, threadId: string, body: 
  * add nothing to the counts above). So does comments-reply.spec.ts (two throwaway users, one write each per project).
  * So does comments-read.spec.ts (two throwaway users: 3 writes and 1 write per project; the second then deletes its account).
  * So does comments-edit.spec.ts (one throwaway user: 3 thread creates per project; edits are not counted or limited).
+ * So does assembly-switcher.spec.ts (one throwaway user, one thread create per project).
  */
 export async function apiAs(name: 'alice' | 'bob'): Promise<APIRequestContext> {
   const file = JSON.parse(readFileSync(usersFile, 'utf8')) as { users: { email: string; session: string }[] }

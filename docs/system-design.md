@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.56 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.57 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.57:**
+- F5.1b: the e2e stack imports both fixture assemblies (a reused stack listing only one is rebuilt). The switcher e2e, on all three browsers, covers two options with the spike first; switching opens the other genome from its start (no `loc` or `thread` kept) with its heading, title and features; Back and Forward restore each genome's URL and place; gene search on the second genome; a thread opened on the wrong genome links to its own; and switching away and back remounts the view with no console errors and the markers back.
 
 **Changes in v0.56:**
 - F5.1a: the tiny test fixture holds a second synthetic assembly, `GCF_000000002.1_tiny2` ("Tinyus secundus": `NC_000011.1` with genes `tinA` and `tinB`, scaffold `NW_000012.1`, no alignment record), so tests can switch genomes. Its organism sorts after the spike's, so the catalog's first entry and the default page stay the spike. The generator is data-driven; the spike's files are unchanged. Nothing imports the second assembly yet (F5.1b).

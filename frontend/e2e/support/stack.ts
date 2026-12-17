@@ -93,7 +93,12 @@ export async function canReuse(): Promise<boolean> {
       extraHTTPHeaders: { Cookie: `gb_session=${alice.session}` },
     })
     try {
-      return (await context.get('/api/v1/me', { timeout: 3_000 })).status() === 200
+      if ((await context.get('/api/v1/me', { timeout: 3_000 })).status() !== 200) return false
+      // A stack from before the second fixture assembly must be rebuilt, not reused.
+      const listed = await context.get('/api/v1/assemblies', { timeout: 3_000 })
+      if (listed.status() !== 200) return false
+      const text = await listed.text()
+      return ['GCF_000000001.1', 'GCF_000000002.1'].every((accession) => text.includes(`"${accession}"`))
     } finally {
       await context.dispose()
     }
@@ -128,6 +133,18 @@ async function boot(): Promise<void> {
     '--annotation-release',
     'E2E',
     'GCF_000000001.1_spike',
+  ])
+  compose([
+    'run',
+    '--rm',
+    '-T',
+    'cli',
+    'import.sh',
+    '--mirror',
+    'file:///fixtures',
+    '--annotation-release',
+    'E2E',
+    'GCF_000000002.1_tiny2',
   ])
   compose(['up', '-d', '--wait', 'api', 'web'])
   const users = parseSeed(
