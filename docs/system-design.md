@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.60 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.61 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.61:**
+- F5.3: the Nightly jobs pass locally (Firefox and WebKit e2e, 110 tests each; dependency audit clean). The first run on GitHub waits for the maintainer's push; the checklist is in the implementation plan under F5.3.
 
 **Changes in v0.60:**
 - F5.2: bytes and requests per navigation measured (`frontend/e2e/test/measure/`, `npm run measure`, local only, never in CI). §2 now uses the measured figures: nearby moves come from cache, a jump is one 260–510 KB range request, markers are 2–5 small requests per navigation, the app bundle is ≈ 1 MB. The genome-file, marker and egress rows are redone; the planning figure for outbound traffic rises to ≈ 2 TB/month.
