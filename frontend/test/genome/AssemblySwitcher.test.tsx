@@ -25,8 +25,8 @@ describe('AssemblySwitcher', () => {
     const select = screen.getByRole('combobox', { name: 'Genome' })
     const options = screen.getAllByRole('option')
     expect(options.map((o) => o.textContent)).toEqual([
-      'Culex quinquefasciatus (GCF_000000001.1)',
-      'Aedes aegypti (GCF_000000002.1)',
+      'Culex quinquefasciatus x (GCF_000000001.1)',
+      'Aedes aegypti x (GCF_000000002.1)',
     ])
     expect(options.map((o) => o.getAttribute('value'))).toEqual([a.accession, b.accession])
     expect((select as HTMLSelectElement).value).toBe(a.accession)

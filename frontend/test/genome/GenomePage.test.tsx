@@ -527,6 +527,115 @@ describe('GenomePage', () => {
       })
     })
 
+    describe('remembering the place per genome', () => {
+      const A = 'GCF_000000001.1'
+      const B = 'GCF_000000002.1'
+      const pick = (user: ReturnType<typeof userEvent.setup>, acc: string) =>
+        user.selectOptions(screen.getByRole('combobox', { name: 'Genome' }), acc)
+      const locParam = () => new URLSearchParams(url().split('?')[1]).get('loc')
+      const assemblyParam = () => new URLSearchParams(url().split('?')[1]).get('assembly')
+
+      it('A to B to A through the select returns to the last place reported on A', async () => {
+        const user = userEvent.setup()
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        await pick(user, A)
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:100\.\.500/)
+        expect(assemblyParam()).toBe(A)
+        expect(locParam()).toBe('NC_000001.1:100..500')
+        expect(views.at(-1)?.initialLocation).toEqual(region(99, 500))
+      })
+
+      it('a never-visited genome opens without loc', async () => {
+        const user = userEvent.setup()
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at NC_000001\.1:1\.\.1000/)
+        expect(url()).toBe('/?assembly=GCF_000000002.1')
+      })
+
+      it('places are kept per genome, not mixed', async () => {
+        const user = userEvent.setup()
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        act(() => {
+          latest()(region(9, 20))
+        })
+        expect(locParam()).toBe('NC_000001.1:10..20')
+        await pick(user, A)
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:100\.\.500/)
+        expect(locParam()).toBe('NC_000001.1:100..500')
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at NC_000001\.1:10\.\.20/)
+        expect(locParam()).toBe('NC_000001.1:10..20')
+      })
+
+      it('drops the thread but restores the place', async () => {
+        const user = userEvent.setup()
+        const T = '11111111-1111-4111-8111-111111111111'
+        setup(`/?assembly=${A}&thread=${T}`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        await pick(user, A)
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:100\.\.500/)
+        expect(url()).not.toContain('thread=')
+        expect(views.at(-1)?.thread).toBeUndefined()
+      })
+
+      it('a place reported after Back updates the memory', async () => {
+        const user = userEvent.setup()
+        setup('/')
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        await user.click(screen.getByRole('button', { name: 'back' }))
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:100\.\.500/)
+        act(() => {
+          latest()(region(199, 600))
+        })
+        expect(locParam()).toBe('NC_000001.1:200..600')
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        await pick(user, A)
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:200\.\.600/)
+        expect(locParam()).toBe('NC_000001.1:200..600')
+      })
+
+      it('a place reported while the URL already matches is still remembered', async () => {
+        const user = userEvent.setup()
+        setup(`/?assembly=${A}&loc=NC_000001.1:100..500`)
+        await screen.findByText(/GCF_000000001\.1 at /)
+        act(() => {
+          latest()(region(99, 500))
+        })
+        await pick(user, B)
+        await screen.findByText(/GCF_000000002\.1 at /)
+        await pick(user, A)
+        await screen.findByText(/GCF_000000001\.1 at NC_000001\.1:100\.\.500/)
+      })
+    })
+
     it('does not write when the loc is unchanged', async () => {
       const user = userEvent.setup()
       setup('/?assembly=GCF_000000001.1&loc=NC_000001.1:100..500', [

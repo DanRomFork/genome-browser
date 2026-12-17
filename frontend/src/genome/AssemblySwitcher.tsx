@@ -21,7 +21,7 @@ export function AssemblySwitcher(props: {
       >
         {props.assemblies.map((a) => (
           <option key={a.accession} value={a.accession}>
-            {`${a.organism.scientific_name} (${a.accession})`}
+            {`${a.organism.scientific_name} ${a.name} (${a.accession})`}
           </option>
         ))}
       </select>

@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.57 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.58 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.58:**
+- F5.1c: the genome switcher's options read "organism assembly-name (accession)", for example "Aedes albopictus AalbF5 (GCF_035046485.1)". Switching to a genome returns to the last place the view showed in it while the page is open (not persisted; a never-visited genome opens at its default view); the open thread is still dropped (maintainer decision 3 on the F5 design).
 
 **Changes in v0.57:**
 - F5.1b: the e2e stack imports both fixture assemblies (a reused stack listing only one is rebuilt). The switcher e2e, on all three browsers, covers two options with the spike first; switching opens the other genome from its start (no `loc` or `thread` kept) with its heading, title and features; Back and Forward restore each genome's URL and place; gene search on the second genome; a thread opened on the wrong genome links to its own; and switching away and back remounts the view with no console errors and the markers back.
@@ -413,7 +416,7 @@ Gene search (FR1) needs no API: JBrowse reads a static text-search index built a
 - Permalink: the web app route `/t/{thread_id}` loads the thread, moves the view to its range with some padding, and opens the thread panel (as built in F3.7: see the routes below).
 - **Web app routes** (F1, as built; `react-router`, declarative mode):
   - `/`: the genome view. `?assembly=<accession>` picks the assembly; no value (or an empty one) means the first in catalog order (organism, then accession); an unknown accession shows a message and a link back to `/`.
-  - `?loc=<ref>:<start>..<end>`: 1-based inclusive, as JBrowse's location box shows it. Commas and `-` as separator are accepted; reference aliases resolve to the canonical name; the end is clamped to the sequence. A location off the assembly opens the default view with a notice.
+  - `?loc=<ref>:<start>..<end>`: 1-based inclusive, as JBrowse's location box shows it. Commas and `-` as separator are accepted; reference aliases resolve to the canonical name; the end is clamped to the sequence. A location off the assembly opens the default view with a notice. Selecting a genome in the switcher pushes `?assembly=` with the `loc` last shown for that genome on this page, if any (F5.1c).
   - `/t/{id}` (F3.7): the shareable link to a thread. It loads the thread (a public read), then replaces itself in history with `/?assembly=<its assembly>&loc=<padded span>&thread=<id>`; the padding is the same as "Show in view" below, and the genome view clamps the end. A malformed id (no request) and 404 show "This thread does not exist.", 410 "This thread has been removed.", each with a link to `/`; other failures offer Retry. A thread whose assembly has left the catalog lands on the "not available" message, without the thread.
   - With no `thread`, the panel lists the comments in the visible region (F3.3b).
   - `&thread=<id>` (F3.3a): the thread open in the Comments panel. A marker click sets it and Close removes it, each as a new history entry (Back closes the thread); location updates keep it and the genome switcher drops it. A malformed or unknown id shows "This thread does not exist.", a removed thread "This thread has been removed.", and a thread on another assembly a link to its permalink. "Show in view" moves the view to the span plus its own length on each side (at least 1,000 bp in total), clamped to the sequence. The thread is fetched again when the viewer signs in or out.

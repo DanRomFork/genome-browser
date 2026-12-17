@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Assembly } from '../api/catalog'
@@ -11,6 +11,8 @@ export default function GenomePage() {
   const { catalog } = useApi()
   const [params, setParams] = useSearchParams()
   const location = useLocation()
+  // Last location the view reported per genome, so switching back returns to the same place. Not persisted.
+  const lastLoc = useRef(new Map<string, string>())
   const load = useCallback((signal: AbortSignal) => catalog.listAssemblies(signal), [catalog])
   const assemblies = useAsync(load)
 
@@ -64,12 +66,14 @@ export default function GenomePage() {
 
   return (
     <>
-      {/* Push, not replace: switching genome is a navigation Back should undo. Setting only `assembly` drops `loc`. */}
+      {/* Push, not replace: switching genome is a navigation Back should undo. `loc` is the one remembered for that genome, if any; `thread` is dropped. */}
       <AssemblySwitcher
         assemblies={list}
         current={assembly.accession}
         onSelect={(accession) => {
-          if (accession !== assembly.accession) setParams({ assembly: accession })
+          if (accession === assembly.accession) return
+          const remembered = lastLoc.current.get(accession)
+          setParams(remembered === undefined ? { assembly: accession } : { assembly: accession, loc: remembered })
         }}
       />
       <AssemblyPage
@@ -88,6 +92,7 @@ export default function GenomePage() {
           // Other query parameters are kept. Known limitation, as with the switcher: after panning with a thread open,
           // Back restores the pre-thread entry's loc while the view stays put, so the URL's loc is stale until the next pan.
           const loc = formatLocation(region)
+          lastLoc.current.set(assembly.accession, loc)
           if (loc === params.get('loc')) return
           setParams(
             (prev) => {

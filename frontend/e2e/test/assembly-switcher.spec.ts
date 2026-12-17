@@ -13,8 +13,8 @@ import { LinearGenomeView } from './pages/linear-genome-view.ts'
 
 const SPIKE = 'GCF_000000001.1'
 const TINY2 = 'GCF_000000002.1'
-const SPIKE_LABEL = 'Spikeus testensis (GCF_000000001.1)'
-const TINY2_LABEL = 'Tinyus secundus (GCF_000000002.1)'
+const SPIKE_LABEL = 'Spikeus testensis spike (GCF_000000001.1)'
+const TINY2_LABEL = 'Tinyus secundus tiny2 (GCF_000000002.1)'
 // Both fixture sets are imported as release E2E, so the annotation track id is the same on both genomes.
 const TRACK = 'annotations-ncbi-refseq-e2e'
 // 0-based, half-open. A thread on the spike's NC_000001.1, 1,001..1,200 (1-based).
@@ -159,11 +159,60 @@ test.describe('assembly switcher with two genomes', () => {
     await expect(page.getByRole('heading', { level: 2, name: /Spikeus testensis/ })).toBeVisible()
     await annotations(page).waitForFeatures()
     await annotations(page).waitForBlocks()
-    // Switching drops loc, so the spike opens at its own start; go to the thread's place and look for its marker.
-    await annotations(page).goTo('NC_000001.1:501..2500')
+    // Switching back returns to the place the spike was left at, so its marker is there without navigating.
+    await expect(annotations(page).locationBox).toHaveValue('NC_000001.1:501..2,500')
     await markers.waitForFeatures()
     await markers.waitForBlocks()
     expect((await markers.rowsAt(1100)).length).toBeGreaterThanOrEqual(1)
+    expect(problemsOf(pageProblems)).toEqual([])
+  })
+
+  test('switching back through the select returns to where you were, and places never cross genomes', async ({
+    page,
+    pageProblems,
+  }) => {
+    const view = annotations(page)
+    const locParam = () => new URL(page.url()).searchParams.get('loc')
+    const assemblyParam = () => new URL(page.url()).searchParams.get('assembly')
+    const TINY2_PLACE = 'NC_000011.1:1501..2500'
+
+    await page.goto('/')
+    await view.waitForFeatures()
+    await view.goTo(SPIKE_LOC)
+    await expect(view.locationBox).toHaveValue('NC_000001.1:2,001..3,000')
+    await expect.poll(locParam).toBe(SPIKE_LOC)
+
+    // The other genome opens at its default; a spike place must not be saved for it or applied to it.
+    await select(page).selectOption(TINY2)
+    await expect.poll(assemblyParam).toBe(TINY2)
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await view.waitForFeatures()
+    await view.goTo(TINY2_PLACE)
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1,501..2,500')
+    await expect.poll(locParam).toBe(TINY2_PLACE)
+
+    // Back to the spike through the select: its own panned place, in the box and in the URL.
+    await select(page).selectOption(SPIKE)
+    await expect.poll(assemblyParam).toBe(SPIKE)
+    await expect(view.locationBox).toHaveValue('NC_000001.1:2,001..3,000')
+    await view.waitForFeatures()
+    await view.waitForBlocks()
+    await expect.poll(locParam).toBe(SPIKE_LOC)
+    // Let any late location report from either view land, then check nothing was overwritten.
+    await page.waitForTimeout(1500)
+    expect(assemblyParam()).toBe(SPIKE)
+    expect(locParam()).toBe(SPIKE_LOC)
+    await expect(view.locationBox).toHaveValue('NC_000001.1:2,001..3,000')
+
+    // And tiny2 shows its own place, not the spike's and not its default.
+    await select(page).selectOption(TINY2)
+    await expect.poll(assemblyParam).toBe(TINY2)
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1,501..2,500')
+    await view.waitForFeatures()
+    await expect.poll(locParam).toBe(TINY2_PLACE)
+    await page.waitForTimeout(1500)
+    expect(locParam()).toBe(TINY2_PLACE)
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1,501..2,500')
     expect(problemsOf(pageProblems)).toEqual([])
   })
 })
