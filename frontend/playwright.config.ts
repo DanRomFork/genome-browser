@@ -3,6 +3,8 @@ import { baseURL } from './e2e/support/base-url.ts'
 
 export default defineConfig({
   testDir: 'e2e/test',
+  // Local-only measurement; run with npm run measure.
+  testIgnore: ['**/measure/**'],
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
   // One shared database; revisit when specs are isolated.

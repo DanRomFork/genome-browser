@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.59 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.60 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.60:**
+- F5.2: bytes and requests per navigation measured (`frontend/e2e/test/measure/`, `npm run measure`, local only, never in CI). §2 now uses the measured figures: nearby moves come from cache, a jump is one 260–510 KB range request, markers are 2–5 small requests per navigation, the app bundle is ≈ 1 MB. The genome-file, marker and egress rows are redone; the planning figure for outbound traffic rises to ≈ 2 TB/month.
 
 **Changes in v0.59:**
 - F5.4: `deploy/demo.sh start | import [culex|aedes|all] | seed` runs the demo from a clean checkout in three commands. `start` creates `deploy/.env` with a random database password if there is none (never changes an existing one), creates `./data`, builds all images including the cli, and starts the stack. `import` with no argument imports Culex then Aedes with pinned releases (about 600 MB; files already in `./data` are only registered), stopping at the first failure with its exit code. `seed` runs `seed-demo`. Compose project, ports and origins come from the environment or `deploy/.env`, so a second copy can run beside the first. Tested without Docker by `deploy/test/smoke/demo-script.sh` (in `check-all.sh images`) and for real on a separate project. The root README opens with "Demo in three commands" (maintainer decisions 1 and 2 on the F5 design).
@@ -251,16 +254,16 @@ All inputs are assumptions. The purpose is to find which resource matters, not t
 |---|---|---|
 | Comment writes | 100/day | ≈ 0.001 writes/s on average. Even 100× bursts are trivial |
 | Comment storage | ≈ 1 KB per comment including indexes | 36,500 comments ≈ 36 MB per year. The whole database fits in RAM |
-| Marker queries | 300 peak readers, one navigation every 10 s, 1–2 marker requests per navigation | 30–60 requests/s at peak, each one indexed range query |
-| Genome file requests | 5 byte-range requests per navigation, ≈ 30 KB each | 150 requests/s, ≈ 4.5 MB/s (≈ 36 Mbit/s) at peak |
-| Monthly egress | Average concurrency 10% of peak (30 readers); plus ≈ 500 visits/day × 5 MB app bundle | ≈ 1.2 TB/month genome data + ≈ 75 GB/month bundles |
+| Marker queries | 300 peak readers, one navigation every 10 s, 2–5 marker requests per navigation (measured, mean 3.3; first assumed 1–2) | ≈ 100 requests/s at peak (150 at most), each one indexed range query of ≈ 0.45 KB |
+| Genome file requests | Measured (below): nearby moves are served from the browser's cache; a jump to another sequence or a distant place is 1 range request of ≈ 260 KB (Culex) to ≈ 510 KB (Aedes). Planning figure: one such request every other navigation, ≈ 250 KB per navigation on average (first assumed 5 × 30 KB) | ≈ 15 requests/s, ≈ 7.5 MB/s (≈ 60 Mbit/s) at peak; ≈ 15 MB/s if every navigation is a jump |
+| Monthly egress | Average concurrency 10% of peak (30 readers); plus ≈ 500 visits/day × ≈ 1 MB app bundle (measured 1.04 MB, first assumed 5 MB) and ≈ 0.4–1.1 MB of genome index on the first open | ≈ 2 TB/month genome data at the planning figure (0.4–4 TB between the measured mean of a local session and a jump every navigation) + ≈ 30 GB/month bundles and first opens |
 | Genome files on disk | ≈ 10 assemblies at 0.5–1.4 Gb each, plus compressed annotations and search indexes | ≈ 15–20 GB |
 
 **Conclusions**
 
 - **CPU, RAM and database are not the constraint.** One small server handles the API and database load with a wide margin.
-- **Outbound traffic is the only number worth watching.** Hetzner's Singapore plans include 0.5–5 TB of outbound traffic per month depending on the plan, with extra TB billed at $8.49 (Hetzner Singapore page, checked 2026-12-05). At ≈ 1.3 TB/month the overage is a few dollars, so this is a cost item, not a design problem. The CDN [v2] moves most of it off the server.
-- **Measure in the prototype:** bytes and requests per navigation, in the browser's developer tools (section 13). The 5 × 30 KB figure is the weakest assumption in this table.
+- **Outbound traffic is the only number worth watching.** Hetzner's Singapore plans include 0.5–5 TB of outbound traffic per month depending on the plan, with extra TB billed at $8.49 (Hetzner Singapore page, checked 2026-12-05). At ≈ 2 TB/month (measured in F5.2, below) the overage is a few dollars, so this is a cost item, not a design problem. The CDN [v2] moves most of it off the server.
+- **Measured in the prototype (F5.2, 2026-12-17, Chromium 1280×720, anonymous, HTTP cache on, 50 kb windows; `npm run measure` in `frontend/`, three runs, stable):** over six moves (three pans, zoom out to 500 kb, zoom in elsewhere on the same sequence, jump to the second sequence), genome-file requests averaged 0.17 per navigation (at most 1): 43 KB mean and 257 KB maximum on Culex, 86 KB mean and 513 KB maximum on Aedes. All of it was the jump: pans and zooms near a place already read cost no genome request, because the first read covers about half a megabase. Markers were 2–5 requests per navigation (≈ 1.5 KB), and no other API calls. The first open costs ≈ 1.04 MB of app (262 requests) plus 0.38 MB (Culex) to 1.1 MB (Aedes) of genome index and first read. A six-step local session flatters the mean; a reader hopping between distant genes pays about one 260–510 KB read per hop, so the table plans for one every other navigation. The planning figure for outbound traffic rises from ≈ 1.3 to ≈ 2 TB/month.
 
 ---
 
@@ -711,7 +714,7 @@ Each item is a yes/no on a dummy track with hard-coded data. If any of the first
 
 **Measurements**
 
-- [P] Bytes and requests per navigation, from the browser's developer tools (section 2).
+- [P] Bytes and requests per navigation: done in F5.2 (section 2), with `npm run measure` against a local stack.
 - [H] Real monthly egress; daily WAL archive size with compression (lower `archive_timeout` if it's cheap); p95 latency of `/markers` from Japan.
 
 ---
