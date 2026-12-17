@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.58 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.59 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.59:**
+- F5.4: `deploy/demo.sh start | import [culex|aedes|all] | seed` runs the demo from a clean checkout in three commands. `start` creates `deploy/.env` with a random database password if there is none (never changes an existing one), creates `./data`, builds all images including the cli, and starts the stack. `import` with no argument imports Culex then Aedes with pinned releases (about 600 MB; files already in `./data` are only registered), stopping at the first failure with its exit code. `seed` runs `seed-demo`. Compose project, ports and origins come from the environment or `deploy/.env`, so a second copy can run beside the first. Tested without Docker by `deploy/test/smoke/demo-script.sh` (in `check-all.sh images`) and for real on a separate project. The root README opens with "Demo in three commands" (maintainer decisions 1 and 2 on the F5 design).
 
 **Changes in v0.58:**
 - F5.1c: the genome switcher's options read "organism assembly-name (accession)", for example "Aedes albopictus AalbF5 (GCF_035046485.1)". Switching to a genome returns to the last place the view showed in it while the page is open (not persisted; a never-visited genome opens at its default view); the open thread is still dropped (maintainer decision 3 on the F5 design).

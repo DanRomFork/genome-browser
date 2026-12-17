@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads one NCBI RefSeq assembly from a mirror and writes the files under <data-dir>/<accession>/.
 # Usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source TEXT] [--no-register] --annotation-release TEXT <ncbi-dir>
-#   <ncbi-dir>  NCBI FTP directory name, e.g. GCF_016801865.2_TS_CPP_V2
+#   <ncbi-dir>  NCBI FTP directory name, e.g. GCF_015732765.1_VPISU_Cqui_1.0_pri_paternal
 set -Eeuo pipefail
 umask 022
 export LC_ALL=C
@@ -19,7 +19,7 @@ synopsis="usage: import.sh [--mirror URL] [--data-dir DIR] [--annotation-source 
 usage() { echo "$synopsis" >&2; exit 2; }
 help() {
   echo "$synopsis"
-  echo "  <ncbi-dir>  NCBI FTP directory name, e.g. GCF_016801865.2_TS_CPP_V2"
+  echo "  <ncbi-dir>  NCBI FTP directory name, e.g. GCF_015732765.1_VPISU_Cqui_1.0_pri_paternal"
   echo "Needs free space in <data-dir> of roughly 10 times the size of the downloaded files."
   echo "After the file steps it runs: genome-browser register-assembly <set-dir> (skipped with --no-register)."
   echo "Exit codes: 0 ok, 1 a step failed or was refused, 2 usage error, 3 files kept but registration failed (fix the cause, re-run the same command)."

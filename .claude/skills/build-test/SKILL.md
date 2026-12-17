@@ -32,6 +32,7 @@ Requires JDK 21 and Node (`frontend/package.json` engines: `^22.22.2 || ^24.15.0
 - Check (scalafmt incl. sbt files, scalafix `--check`, test): `sbt check`
 - Database tests (anything using `genomebrowser.testkit`) need Docker running; they start `postgres:18.7-trixie` via Testcontainers, one container per test JVM. Extend `DatabaseSuite` and use `dbTest` (each test's writes are rolled back).
 - Fix formatting and lint: `sbt fix` (scalafix runs before scalafmt; keep that order)
+- Demo: `deploy/demo.sh start`, `import [culex|aedes|all]`, `seed` (root README, "Demo in three commands"); tested without Docker by `deploy/test/smoke/demo-script.sh`.
 - Full stack: see the root README (`docker compose -f deploy/compose.yaml up -d --build`, password in `deploy/.env`, API on 127.0.0.1:8080, the web app on `https://localhost` (`WEB_PORT`, default 443, 127.0.0.1 only; `curl -k https://localhost/api/v1/health` goes through nginx), CLI via `run --rm cli ...`).
 - Run the API from sbt instead (needs Postgres). Start a local database once:
   `docker run -d --name gb-postgres -p 5432:5432 -e POSTGRES_USER=genome_browser -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=genome_browser postgres:18.7-trixie`

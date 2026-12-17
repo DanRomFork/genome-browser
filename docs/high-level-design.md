@@ -1,8 +1,10 @@
 # Genome Browser: High-Level Design
 
-Draft v0.6 · 2026-12-05 · Status: for review
+Draft v0.7 · 2026-12-17 · Status: for review
 
 Legend: **[P]** = in the prototype · **[v2]** = designed now, built later · **[open]** = undecided · **[H]** = when hosted
+
+**Changes in v0.7:** the organisms table notes that the prototype imports *Culex quinquefasciatus* (GCF_015732765.1, implementation plan B2.8), not the *C. pipiens pallens* assembly listed.
 
 **Changes in v0.6:** one maintainer, with development done by AI agents, replaces the "two weeks, one developer" framing (section 1, section 11, Risk 5). The time-based plan is replaced by a pointer to `docs/implementation-plan.md`. Scope: Markdown, comment editing with history, thread list, coordinate-entry dialog, password change, request logs and health check, and *Aedes albopictus* with an assembly switcher are now [P]. Decisions D27–D30 are in `docs/system-design.md`.
 
@@ -140,7 +142,7 @@ The pilot lab's published work (Nagoya University, Graduate School of Medicine; 
 
 | Order | Species | Assembly | Size | Annotation source |
 |---|---|---|---|---|
-| 1 | *Culex pipiens pallens* (northern house mosquito) | NCBI RefSeq GCF_016801865.2, chromosome-level (3 chromosomes) | ≈0.56 Gb | NCBI RefSeq |
+| 1 | *Culex pipiens pallens* (northern house mosquito) | NCBI RefSeq GCF_016801865.2, chromosome-level (3 chromosomes) | ≈0.56 Gb | NCBI RefSeq. The prototype imports *Culex quinquefasciatus* GCF_015732765.1 instead (implementation plan B2.8; `deploy/demo.sh import culex`) |
 | 2 | *Aedes albopictus* (Asian tiger mosquito) | AalbF5, NCBI RefSeq GCF_035046485.1 (2024), chromosome-level | ≈1.34 Gb | NCBI RefSeq annotation release RS_2024_01. VectorBase's genebuild for this assembly imports the same RefSeq annotation |
 
 *Culex* goes first: it's under half the size. Both assemblies and annotations come from NCBI RefSeq, so one import path covers both. Loading *Aedes* as well shows that the multi-assembly design works.
