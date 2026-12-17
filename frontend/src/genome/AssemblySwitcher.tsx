@@ -1,19 +1,8 @@
 import { useId } from 'react'
 import type { Assembly } from '../api/catalog'
+import { chromosomeLabel, chromosomes } from './sequenceLabels'
 
 type Sequence = Assembly['sequences'][number]
-
-const ASCII = /^[\x20-\x7E]+$/
-
-// RefSeq chromosome accessions; scaffolds (NW_ and the like) stay reachable through the location box.
-function chromosomes(sequences: Sequence[]): Sequence[] {
-  return sequences.filter((s) => s.name.startsWith('NC_'))
-}
-
-function chromosomeLabel(s: Sequence): string {
-  const alias = s.aliases[0] as string | undefined
-  return alias !== undefined && alias !== s.name && ASCII.test(alias) ? `${s.name} (${alias})` : s.name
-}
 
 // Native selects: keyboard and screen-reader support come with them. They stay enabled with one
 // option (a disabled select leaves the tab order and is often skipped by screen readers).

@@ -535,7 +535,15 @@ describe('the form when signed out', () => {
   })
 
   it('a kept draft comes back as a form when the visitor returns signed in, with its text and id', async () => {
-    keep({ accession: ACC, target: RANGE, id: uuid(77), body: 'kept text', location: 'NC_000001.1:1,201..1,400' })
+    keep({
+      accession: ACC,
+      target: RANGE,
+      id: uuid(77),
+      body: 'kept text',
+      sequence: 'NC_000001.1',
+      start: '1,201',
+      end: '1,400',
+    })
     const { user, createThread } = setup()
     await waitFor(() => {
       expect(textbox().value).toBe('kept text')
@@ -555,7 +563,9 @@ describe('the form when signed out', () => {
       target: RANGE,
       id: uuid(5),
       body: 'elsewhere',
-      location: 'NC_000001.1:1,201..1,400',
+      sequence: 'NC_000001.1',
+      start: '1,201',
+      end: '1,400',
     })
     setup()
     await startButton('start range')
@@ -564,7 +574,15 @@ describe('the form when signed out', () => {
   })
 
   it('restores a kept draft under StrictMode (effects run twice)', async () => {
-    keep({ accession: ACC, target: RANGE, id: uuid(9), body: 'strict', location: 'NC_000001.1:1,201..1,400' })
+    keep({
+      accession: ACC,
+      target: RANGE,
+      id: uuid(9),
+      body: 'strict',
+      sequence: 'NC_000001.1',
+      start: '1,201',
+      end: '1,400',
+    })
     setup({ strict: true })
     await waitFor(() => {
       expect(textbox().value).toBe('strict')

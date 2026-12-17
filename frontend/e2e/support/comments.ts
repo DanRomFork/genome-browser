@@ -43,7 +43,8 @@ export const isMarkersAbort = (problem: string): boolean =>
 
 /**
  * Noise from loads cancelled when the page navigates away: failed-request wordings per browser, and a console error
- * that Firefox logs from JBrowse's shared chunk (assets/Palette-*.js) whose text is only "Error" (or an object handle).
+ * that Firefox logs from JBrowse's chunks (assets/Palette-*.js, util-*.js, serverSideRenderedBlock-*.js) whose text is only
+ * "Error" (or an object handle).
  * Our code does not log the Firefox one (src logs console.error only in ErrorBoundary, for render errors). WebKit
  * rejects a lazy route chunk that a full page.goto cancels ("Importing a module script failed."); our ErrorBoundary
  * then logs that, with the component stack, on the page being left. WebKit also reports an API fetch that the
@@ -54,7 +55,9 @@ export const isAbortNoise = (problem: string): boolean =>
   /ERR_ABORTED|NS_BINDING_ABORTED|cancelled/i.test(problem) ||
   /^pageerror: .*\/api\/v1\/[^ ]* due to access control checks\.$/.test(problem) ||
   /^console: TypeError: Importing a module script failed\./.test(problem) ||
-  /^console: (Error|JSHandle@object)( \[[^\]]*\/assets\/Palette-[^\]/]*\.js:\d+\])?$/.test(problem)
+  /^console: (Error|JSHandle@object)( \[[^\]]*\/assets\/(Palette|util|serverSideRenderedBlock)-[^\]/]*\.js:\d+\])?$/.test(
+    problem,
+  )
 
 /** Deletes a comment (its thread disappears from the markers when no visible comment is left). */
 export async function deleteComment(request: APIRequestContext, commentId: string): Promise<void> {

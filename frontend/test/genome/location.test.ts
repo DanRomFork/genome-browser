@@ -3,11 +3,12 @@ import type { components } from '../../src/api/schema'
 import {
   defaultLocation,
   displayLocation,
+  displayPosition,
   formatLocation,
   paddedRegion,
   parseLocation,
   resolveLocation,
-  resolveRange,
+  resolveFields,
   type Region,
 } from '../../src/genome/location'
 
@@ -232,43 +233,56 @@ describe('paddedRegion', () => {
   })
 })
 
-describe('resolveRange', () => {
+describe('displayPosition', () => {
+  it.each([
+    [1, '1'],
+    [999, '999'],
+    [1000, '1,000'],
+    [1_234_567, '1,234,567'],
+    [123_456_789, '123,456,789'],
+  ])('%d is %s', (n, text) => {
+    expect(displayPosition(n)).toBe(text)
+  })
+})
+
+describe('resolveFields', () => {
   const seqs: Sequence[] = [
     { name: 'NC_000001.1', length: 5000, aliases: ['1', 'chr1'] },
     { name: 'NC_000002.1', length: 12_345, aliases: ['2'] },
   ]
-  const MALFORMED = 'Enter a location like NC_000001.1:1,201..1,400.'
+  const WHOLE = 'Enter a whole number, like 1,201.'
+  const S1 = 'NC_000001.1'
 
-  describe('accepted forms give 0-based half-open regions', () => {
+  describe('accepted values give 0-based half-open regions', () => {
     it.each([
-      ['dots', 'NC_000001.1:1201..1400', { refName: 'NC_000001.1', start: 1200, end: 1400 }],
-      ['dash', 'NC_000001.1:1201-1400', { refName: 'NC_000001.1', start: 1200, end: 1400 }],
-      ['commas', 'NC_000001.1:1,201..1,400', { refName: 'NC_000001.1', start: 1200, end: 1400 }],
-      ['commas with a dash', 'NC_000001.1:1,201-1,400', { refName: 'NC_000001.1', start: 1200, end: 1400 }],
-      ['one base', 'NC_000001.1:5', { refName: 'NC_000001.1', start: 4, end: 5 }],
-      ['one base with commas', 'NC_000002.1:1,234', { refName: 'NC_000002.1', start: 1233, end: 1234 }],
-      ['same start and end', 'NC_000001.1:7..7', { refName: 'NC_000001.1', start: 6, end: 7 }],
-      ['the first base', 'NC_000001.1:1', { refName: 'NC_000001.1', start: 0, end: 1 }],
-      ['the whole sequence', 'NC_000001.1:1..5000', { refName: 'NC_000001.1', start: 0, end: 5000 }],
-      ['end equal to the length', 'NC_000002.1:12,000..12,345', { refName: 'NC_000002.1', start: 11_999, end: 12_345 }],
-      ['the last base', 'NC_000001.1:5000', { refName: 'NC_000001.1', start: 4999, end: 5000 }],
-      ['surrounding whitespace', '  NC_000001.1:10..20\n', { refName: 'NC_000001.1', start: 9, end: 20 }],
-      ['spaces around the separator', 'NC_000001.1: 10 .. 20 ', { refName: 'NC_000001.1', start: 9, end: 20 }],
-      ['spaces around a dash', 'NC_000001.1: 10 - 20', { refName: 'NC_000001.1', start: 9, end: 20 }],
-      ['leading zeros', 'NC_000001.1:007..010', { refName: 'NC_000001.1', start: 6, end: 10 }],
-    ])('%s', (_name, text, region) => {
-      expect(resolveRange(text, seqs)).toEqual({ region })
+      ['plain numbers', S1, '1201', '1400', { refName: S1, start: 1200, end: 1400 }],
+      ['commas', S1, '1,201', '1,400', { refName: S1, start: 1200, end: 1400 }],
+      ['one base (start = end)', S1, '5', '5', { refName: S1, start: 4, end: 5 }],
+      ['one base with commas', 'NC_000002.1', '1,234', '1,234', { refName: 'NC_000002.1', start: 1233, end: 1234 }],
+      ['the first base', S1, '1', '1', { refName: S1, start: 0, end: 1 }],
+      ['the whole sequence', S1, '1', '5000', { refName: S1, start: 0, end: 5000 }],
+      [
+        'end equal to the length',
+        'NC_000002.1',
+        '12,000',
+        '12,345',
+        { refName: 'NC_000002.1', start: 11_999, end: 12_345 },
+      ],
+      ['the last base', S1, '5000', '5000', { refName: S1, start: 4999, end: 5000 }],
+      ['surrounding whitespace', S1, '  10\n', ' 20 ', { refName: S1, start: 9, end: 20 }],
+      ['leading zeros', S1, '007', '010', { refName: S1, start: 6, end: 10 }],
+    ])('%s', (_name, sequence, start, end, region) => {
+      expect(resolveFields(sequence, start, end, seqs)).toEqual({ region })
     })
   })
 
   describe('aliases give the canonical name', () => {
     it.each([
-      ['1:5..10', 'NC_000001.1'],
-      ['chr1:5..10', 'NC_000001.1'],
-      ['2:5..10', 'NC_000002.1'],
-      ['chr1:5', 'NC_000001.1'],
-    ])('%s', (text, name) => {
-      expect(resolveRange(text, seqs).region?.refName).toBe(name)
+      ['1', S1],
+      ['chr1', S1],
+      ['2', 'NC_000002.1'],
+    ])('%s', (alias, name) => {
+      expect(resolveFields(alias, '5', '10', seqs).region?.refName).toBe(name)
     })
 
     it('a canonical name wins over another sequence alias of the same text', () => {
@@ -276,117 +290,134 @@ describe('resolveRange', () => {
         { name: 'a', length: 100, aliases: ['b'] },
         { name: 'b', length: 100, aliases: [] },
       ]
-      expect(resolveRange('b:1..2', clash).region?.refName).toBe('b')
+      expect(resolveFields('b', '1', '2', clash).region?.refName).toBe('b')
     })
 
     it('the length message names the canonical sequence, not the alias', () => {
-      expect(resolveRange('chr1:1..5001', seqs)).toEqual({ error: 'NC_000001.1 is 5,000 bp long.' })
+      expect(resolveFields('chr1', '1', '5001', seqs)).toEqual({ problems: { end: 'NC_000001.1 is 5,000 bp long.' } })
     })
   })
 
-  describe('errors', () => {
-    it.each([
-      ['empty', ''],
-      ['blank', '   '],
-      ['no colon', 'NC_000001.1'],
-      ['no colon, range-like', 'NC_000001.1 1..100'],
-      ['no sequence name', ':1..10'],
-      ['only a colon', ':'],
-      ['no positions', 'NC_000001.1:'],
-      ['letters for a position', 'NC_000001.1:a..b'],
-      ['a half-open range', 'NC_000001.1:1..'],
-      ['a missing start', 'NC_000001.1:..10'],
-      ['three positions', 'NC_000001.1:1..2..3'],
-      ['a negative start', 'NC_000001.1:-5..10'],
-      ['a decimal', 'NC_000001.1:1.5..10'],
-      ['a leading comma', 'NC_000001.1:,1..10'],
-      ['a trailing comma', 'NC_000001.1:1,..10'],
-      ['a doubled comma', 'NC_000001.1:1,,000..2,000'],
-      ['an underscore number', 'NC_000001.1:1_000..2_000'],
-      ['a plus sign', 'NC_000001.1:+1..10'],
-      ['an exponent', 'NC_000001.1:1e3..2e3'],
-      ['a space inside a number', 'NC_000001.1:1 000..2 000'],
-      ['a colon only after the range', 'NC_000001.1:1..10:'],
-    ])('%s is malformed', (_name, text) => {
-      expect(resolveRange(text, seqs)).toEqual({ error: MALFORMED })
-    })
-
-    it('a number too large to be exact is malformed, not unknown or too long', () => {
-      expect(resolveRange('NC_000001.1:1..99999999999999999999', seqs)).toEqual({ error: MALFORMED })
+  describe('sequence problems', () => {
+    it('an empty sequence asks to choose one', () => {
+      expect(resolveFields('', '1', '10', seqs)).toEqual({ problems: { sequence: 'Choose a sequence.' } })
     })
 
     it('an unknown sequence names what was typed', () => {
-      expect(resolveRange('chrZ:1..10', seqs)).toEqual({ error: 'There is no sequence named chrZ in this assembly.' })
-    })
-
-    it('the sequence name is trimmed and matched exactly (case matters)', () => {
-      expect(resolveRange('  nc_000001.1 :1..10', seqs)).toEqual({
-        error: 'There is no sequence named nc_000001.1 in this assembly.',
+      expect(resolveFields('chrZ', '1', '10', seqs)).toEqual({
+        problems: { sequence: 'There is no sequence named chrZ in this assembly.' },
       })
     })
 
-    it('the unknown name is checked before the positions', () => {
-      expect(resolveRange('nope:0..99999999', seqs).error).toBe('There is no sequence named nope in this assembly.')
-    })
-
-    it('start 0 says positions start at 1', () => {
-      expect(resolveRange('NC_000001.1:0..10', seqs)).toEqual({ error: 'Positions start at 1.' })
-      expect(resolveRange('NC_000001.1:0', seqs)).toEqual({ error: 'Positions start at 1.' })
-    })
-
-    it('start 0 is reported before the start/end order', () => {
-      expect(resolveRange('NC_000001.1:0..0', seqs)).toEqual({ error: 'Positions start at 1.' })
-    })
-
-    it('start after end', () => {
-      expect(resolveRange('NC_000001.1:20..10', seqs)).toEqual({ error: 'The start must not be after the end.' })
-      expect(resolveRange('NC_000001.1:2-1', seqs)).toEqual({ error: 'The start must not be after the end.' })
-    })
-
-    it('an end past the length states the length with thousands separators', () => {
-      expect(resolveRange('NC_000001.1:1..5001', seqs)).toEqual({ error: 'NC_000001.1 is 5,000 bp long.' })
-      expect(resolveRange('NC_000002.1:1..999999', seqs)).toEqual({ error: 'NC_000002.1 is 12,345 bp long.' })
-    })
-
-    it('a single base past the length is the same error (nothing is clamped)', () => {
-      expect(resolveRange('NC_000001.1:5001', seqs)).toEqual({ error: 'NC_000001.1 is 5,000 bp long.' })
-      expect(resolveRange('NC_000001.1:6000..7000', seqs)).toEqual({ error: 'NC_000001.1 is 5,000 bp long.' })
-    })
-
-    it('a start past the end of the order check is "start after end" before "too long"', () => {
-      expect(resolveRange('NC_000001.1:9000..8000', seqs)).toEqual({ error: 'The start must not be after the end.' })
-    })
-
-    it('a result has a region or an error, never both', () => {
-      const ok = resolveRange('1:1..2', seqs)
-      expect(ok.error).toBeUndefined()
-      const bad = resolveRange('x', seqs)
-      expect(bad.region).toBeUndefined()
+    it('the name is matched exactly (case matters)', () => {
+      expect(resolveFields('nc_000001.1', '1', '10', seqs).problems?.sequence).toBe(
+        'There is no sequence named nc_000001.1 in this assembly.',
+      )
     })
 
     it('no sequences at all: the name is unknown', () => {
-      expect(resolveRange('NC_000001.1:1..2', [])).toEqual({
-        error: 'There is no sequence named NC_000001.1 in this assembly.',
+      expect(resolveFields(S1, '1', '2', [])).toEqual({
+        problems: { sequence: 'There is no sequence named NC_000001.1 in this assembly.' },
+      })
+    })
+
+    it('a sequence name containing colons is just a name', () => {
+      const odd: Sequence[] = [{ name: 'HLA-A*01:01:01:01', length: 100, aliases: [] }]
+      expect(resolveFields('HLA-A*01:01:01:01', '5', '9', odd)).toEqual({
+        region: { refName: 'HLA-A*01:01:01:01', start: 4, end: 9 },
+      })
+    })
+
+    it('a sequence problem comes together with the problems of the positions', () => {
+      expect(resolveFields('', '', 'x', seqs)).toEqual({
+        problems: { sequence: 'Choose a sequence.', start: WHOLE, end: WHOLE },
       })
     })
   })
 
-  it('a sequence name containing colons splits at the last colon', () => {
-    const odd: Sequence[] = [{ name: 'HLA-A*01:01:01:01', length: 100, aliases: [] }]
-    expect(resolveRange('HLA-A*01:01:01:01:5..9', odd)).toEqual({
-      region: { refName: 'HLA-A*01:01:01:01', start: 4, end: 9 },
+  describe('position problems', () => {
+    it.each([
+      ['empty', ''],
+      ['blank', '   '],
+      ['letters', 'abc'],
+      ['an exponent', '1e3'],
+      ['hexadecimal', '0x10'],
+      ['a plus sign', '+5'],
+      ['a negative number', '-1'],
+      ['a decimal', '1.5'],
+      ['a leading comma', ',1'],
+      ['a trailing comma', '1,'],
+      ['a doubled comma', '1,,000'],
+      ['an underscore number', '1_000'],
+      ['a space inside a number', '1 000'],
+      ['a range in one field', '1..10'],
+    ])('%s is not a whole number (start and end alike)', (_name, text) => {
+      expect(resolveFields(S1, text, '10', seqs)).toEqual({ problems: { start: WHOLE } })
+      expect(resolveFields(S1, '1', text, seqs)).toEqual({ problems: { end: WHOLE } })
+    })
+
+    it('a number too large to be exact is not a whole number', () => {
+      expect(resolveFields(S1, '1', '99999999999999999999', seqs)).toEqual({ problems: { end: WHOLE } })
+    })
+
+    it('0 says positions start at 1, on the field that has it', () => {
+      expect(resolveFields(S1, '0', '10', seqs)).toEqual({ problems: { start: 'Positions start at 1.' } })
+      expect(resolveFields(S1, '1', '0', seqs).problems?.end).toBe('Positions start at 1.')
+      expect(resolveFields(S1, '0', '0', seqs)).toEqual({
+        problems: { start: 'Positions start at 1.', end: 'Positions start at 1.' },
+      })
+    })
+
+    it('start after end is reported on the start', () => {
+      expect(resolveFields(S1, '20', '10', seqs)).toEqual({
+        problems: { start: 'The start must not be after the end.' },
+      })
+    })
+
+    it('an end past the length states the length with thousands separators', () => {
+      expect(resolveFields(S1, '1', '5001', seqs)).toEqual({ problems: { end: 'NC_000001.1 is 5,000 bp long.' } })
+      expect(resolveFields('NC_000002.1', '1', '999999', seqs)).toEqual({
+        problems: { end: 'NC_000002.1 is 12,345 bp long.' },
+      })
+    })
+
+    it('a start past the length is reported on the start too (nothing is clamped)', () => {
+      expect(resolveFields(S1, '6000', '7000', seqs)).toEqual({
+        problems: { start: 'NC_000001.1 is 5,000 bp long.', end: 'NC_000001.1 is 5,000 bp long.' },
+      })
+    })
+
+    it('start past the end of the order check: order before length on the start, length on the end', () => {
+      expect(resolveFields(S1, '9000', '8000', seqs)).toEqual({
+        problems: { start: 'The start must not be after the end.', end: 'NC_000001.1 is 5,000 bp long.' },
+      })
+    })
+
+    it('an unreadable start leaves the end checked on its own', () => {
+      expect(resolveFields(S1, 'x', '5001', seqs)).toEqual({
+        problems: { start: WHOLE, end: 'NC_000001.1 is 5,000 bp long.' },
+      })
+    })
+
+    it('a result has a region or problems, never both, and problems are never empty', () => {
+      const ok = resolveFields('1', '1', '2', seqs)
+      expect(ok.problems).toBeUndefined()
+      const bad = resolveFields('x', '1', '2', seqs)
+      expect(bad.region).toBeUndefined()
+      expect(Object.keys(bad.problems ?? {}).length).toBeGreaterThan(0)
     })
   })
 
-  it('displayLocation round-trips through resolveRange', () => {
+  it('displayLocation and displayPosition round-trip through resolveFields', () => {
     const regions: Region[] = [
-      { refName: 'NC_000001.1', start: 0, end: 1 },
-      { refName: 'NC_000001.1', start: 1200, end: 1400 },
+      { refName: S1, start: 0, end: 1 },
+      { refName: S1, start: 1200, end: 1400 },
       { refName: 'NC_000002.1', start: 11_999, end: 12_345 },
-      { refName: 'NC_000001.1', start: 0, end: 5000 },
+      { refName: S1, start: 0, end: 5000 },
     ]
     for (const region of regions) {
-      expect(resolveRange(displayLocation(region), seqs)).toEqual({ region })
+      const result = resolveFields(region.refName, displayPosition(region.start + 1), displayPosition(region.end), seqs)
+      expect(result).toEqual({ region })
     }
   })
 })

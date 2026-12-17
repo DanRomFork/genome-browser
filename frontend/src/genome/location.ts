@@ -2,7 +2,7 @@ import type { components } from '../api/schema'
 
 type Sequence = components['schemas']['Sequence']
 
-/** Internal form: 0-based, half-open. The 1-based inclusive text form exists only in parseLocation, resolveRange, formatLocation and displayLocation. */
+/** Internal form: 0-based, half-open. The 1-based inclusive text form exists only in parseLocation, resolveFields, formatLocation, displayLocation and displayPosition. */
 export interface Region {
   refName: string
   start: number
@@ -32,7 +32,8 @@ export function parseLocation(text: string): Region | undefined {
   return { refName, start: first - 1, end: last }
 }
 
-function findSequence(name: string, seqs: Sequence[]): Sequence | undefined {
+/** The sequence with this name, else the first with it as an alias: a canonical name wins over another's alias. */
+export function findSequence(name: string, seqs: Sequence[]): Sequence | undefined {
   return seqs.find((s) => s.name === name) ?? seqs.find((s) => s.aliases.includes(name))
 }
 
@@ -43,31 +44,44 @@ export function resolveLocation(r: Region, seqs: Sequence[]): Region | undefined
   return { refName: seq.name, start: r.start, end: Math.min(r.end, seq.length) }
 }
 
-const POSITION = /^\s*(\d(?:,?\d)*)\s*(?:(?:\.\.|-)\s*(\d(?:,?\d)*)\s*)?$/
+const WHOLE_NUMBER = /^\s*(\d(?:,?\d)*)\s*$/
 
-export type RangeResult = { region: Region; error?: undefined } | { region?: undefined; error: string }
+export type FieldName = 'sequence' | 'start' | 'end'
+export type FieldsResult =
+  { region: Region; problems?: undefined } | { region?: undefined; problems: Partial<Record<FieldName, string>> }
 
 /**
- * Strict form for typed locations: `ref:s..e`, `ref:s-e` or `ref:s` (one base), 1-based inclusive, commas allowed.
- * Unlike resolveLocation nothing is clamped: an end past the sequence is an error. Aliases give the canonical name.
+ * The three typed fields of a range: a sequence name and 1-based inclusive start and end (commas allowed;
+ * start = end is one base). Nothing is clamped. Each problem belongs to one field; an empty `problems` never occurs.
  */
-export function resolveRange(text: string, seqs: Sequence[]): RangeResult {
-  const trimmed = text.trim()
-  const colon = trimmed.lastIndexOf(':')
-  const match = colon > 0 ? POSITION.exec(trimmed.slice(colon + 1)) : null
-  const name = trimmed.slice(0, Math.max(colon, 0)).trim()
-  if (!match || name === '') return { error: 'Enter a location like NC_000001.1:1,201..1,400.' }
-  const first = Number(match[1].replaceAll(',', ''))
-  const lastText = match[2] as string | undefined
-  const last = lastText === undefined ? first : Number(lastText.replaceAll(',', ''))
-  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) {
-    return { error: 'Enter a location like NC_000001.1:1,201..1,400.' }
+export function resolveFields(sequence: string, start: string, end: string, seqs: Sequence[]): FieldsResult {
+  const problems: Partial<Record<FieldName, string>> = {}
+  const seq = sequence === '' ? undefined : findSequence(sequence, seqs)
+  if (sequence === '') problems.sequence = 'Choose a sequence.'
+  else if (!seq) problems.sequence = `There is no sequence named ${sequence} in this assembly.`
+  const number = (text: string, name: 'start' | 'end'): number | undefined => {
+    const match = WHOLE_NUMBER.exec(text)
+    const value = match ? Number(match[1].replaceAll(',', '')) : NaN
+    if (!Number.isSafeInteger(value)) {
+      problems[name] = 'Enter a whole number, like 1,201.'
+      return undefined
+    }
+    if (value < 1) {
+      problems[name] = 'Positions start at 1.'
+      return undefined
+    }
+    return value
   }
-  const seq = findSequence(name, seqs)
-  if (!seq) return { error: `There is no sequence named ${name} in this assembly.` }
-  if (first < 1) return { error: 'Positions start at 1.' }
-  if (last < first) return { error: 'The start must not be after the end.' }
-  if (last > seq.length) return { error: `${seq.name} is ${seq.length.toLocaleString('en-US')} bp long.` }
+  const first = number(start, 'start')
+  const last = number(end, 'end')
+  if (first !== undefined && last !== undefined && last < first) problems.start = 'The start must not be after the end.'
+  if (seq && last !== undefined && last > seq.length && problems.end === undefined) {
+    problems.end = `${seq.name} is ${seq.length.toLocaleString('en-US')} bp long.`
+  }
+  if (seq && first !== undefined && first > seq.length && problems.start === undefined) {
+    problems.start = `${seq.name} is ${seq.length.toLocaleString('en-US')} bp long.`
+  }
+  if (Object.keys(problems).length > 0 || !seq || first === undefined || last === undefined) return { problems }
   return { region: { refName: seq.name, start: first - 1, end: last } }
 }
 
@@ -80,8 +94,12 @@ export function defaultLocation(seqs: Sequence[]): Region {
 
 /** The 1-based inclusive text form with thousands separators, for display only (`NC_000001.1:1,201..1,400`). */
 export function displayLocation(r: Region): string {
-  const grouped = (n: number) => n.toLocaleString('en-US')
-  return `${r.refName}:${grouped(r.start + 1)}..${grouped(r.end)}`
+  return `${r.refName}:${displayPosition(r.start + 1)}..${displayPosition(r.end)}`
+}
+
+/** A 1-based position with thousands separators, for display and the Start and End fields. */
+export function displayPosition(n: number): string {
+  return n.toLocaleString('en-US')
 }
 
 /** The span plus its own length on each side, at least 1,000 bp in total; the start is clamped at 0, the end is not (navigateTo and resolveLocation clamp it to the sequence). */

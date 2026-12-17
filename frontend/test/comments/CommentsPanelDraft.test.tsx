@@ -108,7 +108,7 @@ describe('CommentsPanel with a draft', () => {
   })
 
   it('a draft kept before sign-in appears in the panel on mount', async () => {
-    keep({ accession: ACC, target: RANGE, id: T1, body: 'from before', location: 'NC_000001.1:1..10' })
+    keep({ accession: ACC, target: RANGE, id: T1, body: 'from before', sequence: 'NC_000001.1', start: '1', end: '10' })
     renderPanel(undefined)
     await waitFor(() => {
       expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Comment' }).value).toBe('from before')

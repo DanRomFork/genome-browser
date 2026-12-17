@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DraftTarget } from './bridge'
 import { take, type Draft } from './draftStore'
-import { displayLocation } from '../genome/location'
+import { displayPosition } from '../genome/location'
 import { strip } from '../account/rules'
 import { reloadTrack, type ViewState } from '../genome/jbrowse'
 import { COMMENTS_TRACK_ID } from '../genome/viewOptions'
@@ -16,7 +16,7 @@ export interface CommentsControl {
   /** Replaces an empty draft; a non-empty one stays, with a notice. */
   startDraft: (target: DraftTarget) => void
   /** The typed text, or a new id after a failed post. */
-  updateDraft: (patch: { body?: string; location?: string; id?: string }) => void
+  updateDraft: (patch: Partial<Pick<Draft, 'body' | 'sequence' | 'start' | 'end' | 'id'>>) => void
   cancelDraft: () => void
   /** After any write: forget cached previews, reload the marker track, and make the in-view list and thread refetch. */
   refresh: () => void
@@ -60,12 +60,15 @@ export function CommentsProvider({
         return
       }
       setDraftNotice(undefined)
-      const location = target.kind === 'range' && target.region ? displayLocation(target.region) : ''
-      setDraft({ accession, target, id: crypto.randomUUID(), body: '', location })
+      const region = target.kind === 'range' ? target.region : undefined
+      const fields = region
+        ? { sequence: region.refName, start: displayPosition(region.start + 1), end: displayPosition(region.end) }
+        : { sequence: '', start: '', end: '' }
+      setDraft({ accession, target, id: crypto.randomUUID(), body: '', ...fields })
     },
     [accession, draft],
   )
-  const updateDraft = useCallback((patch: { body?: string; location?: string; id?: string }) => {
+  const updateDraft = useCallback((patch: Partial<Pick<Draft, 'body' | 'sequence' | 'start' | 'end' | 'id'>>) => {
     setDraftNotice(undefined)
     setDraft((prev) => (prev === undefined ? prev : { ...prev, ...patch }))
   }, [])

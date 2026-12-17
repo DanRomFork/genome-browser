@@ -72,7 +72,9 @@ describe('the edit slot', () => {
       target: { kind: 'range', region: { refName: 'a', start: 0, end: 5 } },
       id: 'x',
       body: 'draft',
-      location: 'a:1..5',
+      sequence: 'a',
+      start: '1',
+      end: '5',
     })
     keepReply({ accession: ACC, threadId: T1, id: 'y', body: 'reply' })
     keepEdit(edit)

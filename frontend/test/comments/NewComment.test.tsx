@@ -18,6 +18,8 @@ const ACC = 'GCF_000000001.1'
 const SEQS = [
   { name: 'NC_000001.1', length: 5000, aliases: ['1', 'chr1'] },
   { name: 'NC_000002.1', length: 10_000, aliases: ['2'] },
+  { name: 'NW_000001.1', length: 900, aliases: ['scaf1'] },
+  { name: 'NW_000002.1', length: 800, aliases: [] },
 ]
 const ann = { email: 'ann@example.org', display_name: 'Ann', created_at: '2026-03-05T23:30:00Z' }
 const RUBBER: DraftTarget = { kind: 'range', region: { refName: 'NC_000001.1', start: 1200, end: 1400 } }
@@ -26,7 +28,8 @@ const FEATURE: DraftTarget = {
   region: { refName: 'NC_000001.1', start: 600, end: 800 },
   claim: { annotationSetId: 'set-1', featureId: 'rna-XM_900001.1', part: 'exon' },
 }
-const MALFORMED = 'Enter a location like NC_000001.1:1,201..1,400.'
+const WHOLE = 'Enter a whole number, like 1,201.'
+const CHOOSE = 'Choose a sequence.'
 
 let counter = 0
 type Uuid = ReturnType<typeof crypto.randomUUID>
@@ -118,11 +121,24 @@ function setup(options: { threadId?: string; signedIn?: boolean; comments?: Part
 }
 
 const newCommentButton = () => screen.queryByRole('button', { name: /^New comment/ })
-const locationBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Location' })
+const sequenceBox = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Sequence' })
+const startBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Start' })
+const endBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'End' })
 const bodyBox = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Comment' })
 const post = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Post' })
-const typeLocation = (text: string) => {
-  fireEvent.change(locationBox(), { target: { value: text } })
+const chooseSequence = (name: string) => {
+  fireEvent.change(sequenceBox(), { target: { value: name } })
+}
+const typeStart = (text: string) => {
+  fireEvent.change(startBox(), { target: { value: text } })
+}
+const typeEnd = (text: string) => {
+  fireEvent.change(endBox(), { target: { value: text } })
+}
+const fill = (sequence: string, start: string, end: string) => {
+  chooseSequence(sequence)
+  typeStart(start)
+  typeEnd(end)
 }
 const typeBody = (text: string) => {
   fireEvent.change(bodyBox(), { target: { value: text } })
@@ -131,7 +147,7 @@ const typeBody = (text: string) => {
 async function openEmptyForm(options: Parameters<typeof setup>[0] = {}) {
   const ctx = setup(options)
   await ctx.user.click(await screen.findByRole('button', { name: /^New comment/ }))
-  await screen.findByRole('textbox', { name: 'Location' })
+  await screen.findByRole('combobox', { name: 'Sequence' })
   return ctx
 }
 
@@ -165,14 +181,16 @@ describe('the New comment button', () => {
     expect(newCommentButton()).toBeTruthy()
   })
 
-  it('opens an empty form headed "New comment" with focus on Location', async () => {
+  it('opens an empty form headed "New comment" with focus on Sequence', async () => {
     await openEmptyForm()
     expect(screen.getByRole('heading', { name: 'New comment' })).toBeTruthy()
-    expect(locationBox().value).toBe('')
+    expect(sequenceBox().value).toBe('')
+    expect(startBox().value).toBe('')
+    expect(endBox().value).toBe('')
     expect(bodyBox().value).toBe('')
     expect(newCommentButton()).toBeNull()
     await waitFor(() => {
-      expect(document.activeElement).toBe(locationBox())
+      expect(document.activeElement).toBe(sequenceBox())
     })
   })
 
@@ -185,137 +203,271 @@ describe('the New comment button', () => {
     const { user } = setup({ signedIn: false })
     await user.click(await screen.findByRole('button', { name: /^New comment/ }))
     expect(await screen.findByRole('link', { name: 'Sign in to comment' })).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Sequence' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Start' })).toBeNull()
   })
 })
 
-describe('the Location field', () => {
-  it('a rubber-band draft shows the exact range in the field, with focus on the comment', async () => {
+describe('the Sequence, Start and End fields', () => {
+  it('a rubber-band draft shows the exact range in the three fields, with focus on the comment', async () => {
     const { user } = setup()
     await user.click(await screen.findByRole('button', { name: 'start rubber band' }))
     await screen.findByRole('textbox', { name: 'Comment' })
-    expect(locationBox().value).toBe('NC_000001.1:1,201..1,400')
+    expect(sequenceBox().value).toBe('NC_000001.1')
+    expect(startBox().value).toBe('1,201')
+    expect(endBox().value).toBe('1,400')
     expect(screen.getByRole('heading', { name: 'Comment on NC_000001.1:1,201..1,400' })).toBeTruthy()
     await waitFor(() => {
       expect(document.activeElement).toBe(bodyBox())
     })
   })
 
-  it('a feature draft has no Location field', async () => {
+  it('the select lists chromosomes with their first alias, then other sequences in a group', async () => {
+    const { user } = setup()
+    await user.click(await screen.findByRole('button', { name: /^New comment/ }))
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Sequence' })
+    const labels = (parent: ParentNode) => [...parent.querySelectorAll('option')].map((o) => o.textContent)
+    const group = select.querySelector('optgroup')
+    expect(group?.label).toBe('Other sequences')
+    expect(labels(group as ParentNode)).toEqual(['NW_000001.1 (scaf1)', 'NW_000002.1'])
+    // Chromosomes come first, directly under the select; the placeholder leads.
+    const direct = [...select.children].filter((c) => c.tagName === 'OPTION').map((c) => c.textContent)
+    expect(direct).toEqual(['Choose a sequence', 'NC_000001.1 (1)', 'NC_000002.1 (2)'])
+    expect(select.lastElementChild).toBe(group)
+  })
+
+  it('a feature draft has no Sequence, Start or End field', async () => {
     const { user } = setup()
     await user.click(await screen.findByRole('button', { name: 'start feature' }))
     await screen.findByRole('textbox', { name: 'Comment' })
-    expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Sequence' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Start' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'End' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Comment on NC_000001.1:601..800' })).toBeTruthy()
   })
 
   it('the heading follows what is typed and falls back to "New comment" when it is not valid', async () => {
     await openEmptyForm()
-    typeLocation('chr1:1,201-1,400')
+    fill('NC_000001.1', '1,201', '1,400')
     expect(screen.getByRole('heading', { name: 'Comment on NC_000001.1:1,201..1,400' })).toBeTruthy()
-    typeLocation('2:5')
+    fill('NC_000002.1', '5', '5')
     expect(screen.getByRole('heading', { name: 'Comment on NC_000002.1:5..5' })).toBeTruthy()
-    typeLocation('2:5..')
+    typeEnd('')
     expect(screen.getByRole('heading', { name: 'New comment' })).toBeTruthy()
-    typeLocation('NC_000001.1:1..9999')
+    fill('NC_000001.1', '1', '9999')
     expect(screen.getByRole('heading', { name: 'New comment' })).toBeTruthy()
   })
 
-  it('editing a prefilled location changes the heading', async () => {
+  it('editing any prefilled field changes the heading', async () => {
     const { user } = setup()
     await user.click(await screen.findByRole('button', { name: 'start rubber band' }))
-    await screen.findByRole('textbox', { name: 'Location' })
-    typeLocation('NC_000002.1:10..20')
+    await screen.findByRole('combobox', { name: 'Sequence' })
+    chooseSequence('NC_000002.1')
+    expect(screen.getByRole('heading', { name: 'Comment on NC_000002.1:1,201..1,400' })).toBeTruthy()
+    typeStart('10')
+    typeEnd('20')
     expect(screen.getByRole('heading', { name: 'Comment on NC_000002.1:10..20' })).toBeTruthy()
   })
 
   it('does not take focus back while typing', async () => {
     const { user } = await openEmptyForm()
     await user.click(bodyBox())
-    typeLocation('1:1..2')
+    fill('NC_000001.1', '1', '2')
     expect(document.activeElement).toBe(bodyBox())
+  })
+
+  it('Start and End are one base wide when they are equal', async () => {
+    await openEmptyForm()
+    fill('NC_000001.1', '7', '7')
+    expect(screen.getByRole('heading', { name: 'Comment on NC_000001.1:7..7' })).toBeTruthy()
   })
 })
 
-describe('a bad location', () => {
+describe('a bad value', () => {
+  const field = { sequence: sequenceBox, start: startBox, end: endBox }
+
   it.each([
-    ['', MALFORMED],
-    ['NC_000001.1', MALFORMED],
-    ['NC_000001.1:abc', MALFORMED],
-    ['chrZ:1..10', 'There is no sequence named chrZ in this assembly.'],
-    ['NC_000001.1:0..10', 'Positions start at 1.'],
-    ['NC_000001.1:20..10', 'The start must not be after the end.'],
-    ['NC_000001.1:1..5001', 'NC_000001.1 is 5,000 bp long.'],
-    ['2:1..10001', 'NC_000002.1 is 10,000 bp long.'],
-  ])('%j shows "%s" and makes no request', async (text, message) => {
+    ['an empty start', 'NC_000001.1', '', '10', 'start', WHOLE],
+    ['an empty end', 'NC_000001.1', '1', '', 'end', WHOLE],
+    ['letters in the start', 'NC_000001.1', 'abc', '10', 'start', WHOLE],
+    ['an exponent in the end', 'NC_000001.1', '1', '1e3', 'end', WHOLE],
+    ['a decimal start', 'NC_000001.1', '1.5', '10', 'start', WHOLE],
+    ['a negative end', 'NC_000001.1', '1', '-1', 'end', WHOLE],
+    ['a start of 0', 'NC_000001.1', '0', '10', 'start', 'Positions start at 1.'],
+    ['an end of 0', 'NC_000001.1', '1', '0', 'end', 'Positions start at 1.'],
+    ['a start after the end', 'NC_000001.1', '20', '10', 'start', 'The start must not be after the end.'],
+    ['an end past the length', 'NC_000001.1', '1', '5,001', 'end', 'NC_000001.1 is 5,000 bp long.'],
+    ['an end past the other length', 'NC_000002.1', '1', '10001', 'end', 'NC_000002.1 is 10,000 bp long.'],
+  ] as const)('%s: the message is on the %s field', async (_name, sequence, start, end, name, message) => {
     const { user, createThread } = await openEmptyForm()
-    typeLocation(text)
+    fill(sequence, start, end)
     typeBody('a fine comment')
     await user.click(post())
     expect(screen.getByText(message)).toBeTruthy()
-    expect(locationBox().getAttribute('aria-invalid')).toBe('true')
-    const describedBy = locationBox().getAttribute('aria-describedby') ?? ''
+    const box = field[name]()
+    expect(box.getAttribute('aria-invalid')).toBe('true')
+    const describedBy = box.getAttribute('aria-describedby') ?? ''
     expect(describedBy).not.toBe('')
     expect(document.getElementById(describedBy)?.textContent).toBe(message)
-    expect(document.activeElement).toBe(locationBox())
+    expect(document.activeElement).toBe(box)
+    for (const [other, get] of Object.entries(field)) {
+      if (other !== name) expect(get().getAttribute('aria-invalid')).toBeNull()
+    }
     expect(bodyBox().getAttribute('aria-invalid')).toBeNull()
     expect(createThread).not.toHaveBeenCalled()
   })
 
-  it('a new draft replacing the form starts clean: the old location error does not carry over', async () => {
+  it('no sequence chosen asks for one, on the select', async () => {
     const { user, createThread } = await openEmptyForm()
-    typeLocation('chrZ:1..10')
+    typeStart('1')
+    typeEnd('10')
+    typeBody('hello')
     await user.click(post())
-    expect(screen.getByText('There is no sequence named chrZ in this assembly.')).toBeTruthy()
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
+    expect(sequenceBox().getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(sequenceBox().getAttribute('aria-describedby') ?? '')?.textContent).toBe(CHOOSE)
+    expect(document.activeElement).toBe(sequenceBox())
+    expect(startBox().getAttribute('aria-invalid')).toBeNull()
+    expect(createThread).not.toHaveBeenCalled()
+  })
+
+  it('an unknown sequence in a restored draft names what was kept, as text not markup', async () => {
+    keep({
+      accession: ACC,
+      target: { kind: 'range' },
+      id: uuid(60),
+      body: 'hello',
+      sequence: '<img src=x onerror=alert(1)>',
+      start: '1',
+      end: '2',
+    })
+    const { user, createThread } = setup()
+    await waitFor(() => {
+      expect(bodyBox().value).toBe('hello')
+    })
+    await user.click(post())
+    expect(screen.getByText('There is no sequence named <img src=x onerror=alert(1)> in this assembly.')).toBeTruthy()
+    expect(document.querySelector('aside img')).toBeNull()
+    expect(document.activeElement).toBe(sequenceBox())
+    expect(createThread).not.toHaveBeenCalled()
+  })
+
+  it('several bad fields each show their own message; focus goes to the first of them', async () => {
+    const { user, createThread } = await openEmptyForm()
+    typeStart('x')
+    typeEnd('0')
+    typeBody('hello')
+    await user.click(post())
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
+    expect(screen.getByText(WHOLE)).toBeTruthy()
+    expect(screen.getByText('Positions start at 1.')).toBeTruthy()
+    expect(document.activeElement).toBe(sequenceBox())
+    for (const box of [sequenceBox(), startBox(), endBox()]) expect(box.getAttribute('aria-invalid')).toBe('true')
+    expect(createThread).not.toHaveBeenCalled()
+  })
+
+  it('with the sequence fine, focus goes to Start before End', async () => {
+    const { user } = await openEmptyForm()
+    fill('NC_000001.1', '', '')
+    await user.click(post())
+    expect(screen.getAllByText(WHOLE)).toHaveLength(2)
+    expect(document.activeElement).toBe(startBox())
+  })
+
+  it('with only End bad, focus goes to End', async () => {
+    const { user } = await openEmptyForm()
+    fill('NC_000001.1', '1', 'x')
+    await user.click(post())
+    expect(document.activeElement).toBe(endBox())
+  })
+
+  it('a new draft replacing the form starts clean: the old messages do not carry over', async () => {
+    const { user, createThread } = await openEmptyForm()
+    typeStart('1')
+    typeEnd('10')
+    await user.click(post())
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
     // The body is empty, so a rubber band may replace this draft.
     await user.click(screen.getByRole('button', { name: 'start rubber band' }))
     await waitFor(() => {
-      expect(screen.queryByText('There is no sequence named chrZ in this assembly.')).toBeNull()
+      expect(screen.queryByText(CHOOSE)).toBeNull()
     })
-    expect(locationBox().getAttribute('aria-invalid')).toBeNull()
+    expect(sequenceBox().getAttribute('aria-invalid')).toBeNull()
     expect(createThread).not.toHaveBeenCalled()
   })
 
-  it('the location is checked before the body: it takes focus and nothing is sent', async () => {
+  it('the fields are checked before the body: the bad field takes focus and nothing is sent', async () => {
     const { user, createThread } = await openEmptyForm()
-    typeLocation('nowhere')
+    fill('NC_000001.1', 'x', '5')
     await user.click(post())
-    expect(screen.getByText(MALFORMED)).toBeTruthy()
-    // The body message may show alongside; the location is what takes focus.
-    expect(document.activeElement).toBe(locationBox())
+    expect(screen.getByText(WHOLE)).toBeTruthy()
+    // The body message may show alongside; the field is what takes focus.
+    expect(document.activeElement).toBe(startBox())
     expect(createThread).not.toHaveBeenCalled()
   })
 
-  it('a good location with an empty body shows the body message and focuses the comment', async () => {
+  it('good fields with an empty body show the body message and focus the comment', async () => {
     const { user, createThread } = await openEmptyForm()
-    typeLocation('1:5..9')
+    fill('NC_000001.1', '5', '9')
     await user.click(post())
     expect(screen.getByText('Write a comment.')).toBeTruthy()
-    expect(locationBox().getAttribute('aria-invalid')).toBeNull()
+    expect(sequenceBox().getAttribute('aria-invalid')).toBeNull()
+    expect(startBox().getAttribute('aria-invalid')).toBeNull()
+    expect(endBox().getAttribute('aria-invalid')).toBeNull()
     expect(document.activeElement).toBe(bodyBox())
     expect(createThread).not.toHaveBeenCalled()
   })
 
-  it('typing in the field clears its message', async () => {
+  it('typing in Start or End clears both their messages (they are checked together) and leaves the Sequence one', async () => {
     const { user } = await openEmptyForm()
-    typeLocation('x')
+    typeStart('x')
+    typeEnd('y')
     typeBody('hello')
     await user.click(post())
-    expect(screen.getByText(MALFORMED)).toBeTruthy()
-    await user.type(locationBox(), 'y')
-    expect(screen.queryByText(MALFORMED)).toBeNull()
-    expect(locationBox().getAttribute('aria-invalid')).toBeNull()
-    expect(locationBox().getAttribute('aria-describedby')).toBeNull()
+    expect(screen.getAllByText(WHOLE)).toHaveLength(2)
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
+    await user.type(startBox(), '1')
+    expect(screen.queryByText(WHOLE)).toBeNull()
+    for (const box of [startBox(), endBox()]) {
+      expect(box.getAttribute('aria-invalid')).toBeNull()
+      expect(box.getAttribute('aria-describedby')).toBeNull()
+    }
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
+    expect(sequenceBox().getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('fixing End clears "start after end" on Start', async () => {
+    const { user } = await openEmptyForm()
+    fill('NC_000001.1', '50', '10')
+    typeBody('hello')
+    await user.click(post())
+    expect(screen.getByText('The start must not be after the end.')).toBeTruthy()
+    expect(startBox().getAttribute('aria-invalid')).toBe('true')
+    await user.type(endBox(), '0')
+    expect(screen.queryByText('The start must not be after the end.')).toBeNull()
+    expect(startBox().getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('choosing a sequence clears its message', async () => {
+    const { user } = await openEmptyForm()
+    typeStart('1')
+    typeEnd('2')
+    typeBody('hello')
+    await user.click(post())
+    expect(screen.getByText(CHOOSE)).toBeTruthy()
+    await user.selectOptions(sequenceBox(), 'NC_000001.1')
+    expect(screen.queryByText(CHOOSE)).toBeNull()
+    expect(sequenceBox().getAttribute('aria-invalid')).toBeNull()
   })
 
   it('fixing it and posting again works, with the first id', async () => {
     const { user, createThread, onOpenThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('t-1'))
-    typeLocation('1:1..99999')
+    fill('NC_000001.1', '1', '99999')
     typeBody('hello')
     await user.click(post())
     expect(createThread).not.toHaveBeenCalled()
-    typeLocation('1:1..99')
+    typeEnd('99')
     await user.click(post())
     await waitFor(() => {
       expect(onOpenThread).toHaveBeenCalledWith('t-1')
@@ -323,22 +475,13 @@ describe('a bad location', () => {
     // A client-side rejection is not a failed attempt: nothing was sent, so the id is not retired.
     expect(createThread.mock.calls[0]?.[0]).toBe(uuid(1))
   })
-
-  it('shows the message as text, not markup', async () => {
-    const { user } = await openEmptyForm()
-    typeLocation('<img src=x onerror=alert(1)>:1..2')
-    typeBody('hello')
-    await user.click(post())
-    expect(screen.getByText('There is no sequence named <img src=x onerror=alert(1)> in this assembly.')).toBeTruthy()
-    expect(document.querySelector('aside img')).toBeNull()
-  })
 })
 
-describe('posting a typed location', () => {
+describe('posting typed fields', () => {
   it('sends the resolved region: canonical name, 0-based half-open, body as typed', async () => {
     const { user, createThread, onOpenThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('made'))
-    typeLocation('  chr1:1,201..1,400 ')
+    fill('NC_000001.1', ' 1,201 ', '1,400 ')
     typeBody('about here')
     await user.click(post())
     await waitFor(() => {
@@ -351,10 +494,10 @@ describe('posting a typed location', () => {
     expect(input).not.toHaveProperty('featureContext')
   })
 
-  it('a single position is a one-base thread', async () => {
+  it('Start equal to End is a one-base thread', async () => {
     const { user, createThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('t'))
-    typeLocation('NC_000002.1:5,000')
+    fill('NC_000002.1', '5,000', '5,000')
     typeBody('one base')
     await user.click(post())
     await waitFor(() => {
@@ -366,7 +509,7 @@ describe('posting a typed location', () => {
   it('the last base of the sequence is accepted', async () => {
     const { user, createThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('t'))
-    typeLocation('NC_000001.1:4,990..5,000')
+    fill('NC_000001.1', '4,990', '5,000')
     typeBody('end')
     await user.click(post())
     await waitFor(() => {
@@ -375,7 +518,7 @@ describe('posting a typed location', () => {
     expect(createThread.mock.calls[0]?.[1]).toMatchObject({ start: 4989, end: 5000 })
   })
 
-  it('a rubber-band draft posts its exact region when the field is left alone', async () => {
+  it('a rubber-band draft posts its exact region when the fields are left alone', async () => {
     const { user, createThread } = setup()
     createThread.mockResolvedValue(thread('t'))
     await user.click(await screen.findByRole('button', { name: 'start rubber band' }))
@@ -388,12 +531,12 @@ describe('posting a typed location', () => {
     expect(createThread.mock.calls[0]?.[1]).toMatchObject({ sequence: 'NC_000001.1', start: 1200, end: 1400 })
   })
 
-  it('a rubber-band draft posts the edited location, not the original region', async () => {
+  it('a rubber-band draft posts the edited fields, not the original region', async () => {
     const { user, createThread } = setup()
     createThread.mockResolvedValue(thread('t'))
     await user.click(await screen.findByRole('button', { name: 'start rubber band' }))
-    await screen.findByRole('textbox', { name: 'Location' })
-    typeLocation('2:100..200')
+    await screen.findByRole('combobox', { name: 'Sequence' })
+    fill('NC_000002.1', '100', '200')
     typeBody('x')
     await user.click(post())
     await waitFor(() => {
@@ -405,23 +548,25 @@ describe('posting a typed location', () => {
   it('a successful post closes the form and the New comment button returns', async () => {
     const { user, createThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('t'))
-    typeLocation('1:1..9')
+    fill('NC_000001.1', '1', '9')
     typeBody('x')
     await user.click(post())
     await waitFor(() => {
-      expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: 'Sequence' })).toBeNull()
     })
     expect(newCommentButton()).toBeTruthy()
   })
 
-  it('Cancel makes no request and forgets the typed location', async () => {
+  it('Cancel makes no request and forgets the typed fields', async () => {
     const { user, createThread } = await openEmptyForm()
-    typeLocation('1:1..9')
+    fill('NC_000001.1', '1', '9')
     typeBody('x')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(createThread).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: /^New comment/ }))
-    expect(locationBox().value).toBe('')
+    expect(sequenceBox().value).toBe('')
+    expect(startBox().value).toBe('')
+    expect(endBox().value).toBe('')
   })
 })
 
@@ -429,7 +574,7 @@ describe('the request id', () => {
   async function fillAndFailOnce(error: ApiFailure) {
     const ctx = await openEmptyForm()
     ctx.createThread.mockRejectedValue(error)
-    typeLocation('1:1..9')
+    fill('NC_000001.1', '1', '9')
     typeBody('same text')
     await ctx.user.click(post())
     await screen.findByRole('alert')
@@ -439,7 +584,7 @@ describe('the request id', () => {
     return ctx
   }
 
-  it('the same location and body are re-sent with the same id', async () => {
+  it('the same fields and body are re-sent with the same id', async () => {
     const { user, createThread } = await fillAndFailOnce(new ApiFailure(0, 'down'))
     await user.click(post())
     await waitFor(() => {
@@ -449,21 +594,43 @@ describe('the request id', () => {
     expect(createThread.mock.calls[1]?.[1]).toEqual(createThread.mock.calls[0]?.[1])
   })
 
-  it('a changed location after a failure gets a new id and the new region', async () => {
+  it.each([
+    [
+      'End',
+      () => {
+        typeEnd('10')
+      },
+      { start: 0, end: 10 },
+    ],
+    [
+      'Start',
+      () => {
+        typeStart('2')
+      },
+      { start: 1, end: 9 },
+    ],
+    [
+      'Sequence',
+      () => {
+        chooseSequence('NC_000002.1')
+      },
+      { sequence: 'NC_000002.1', start: 0, end: 9 },
+    ],
+  ] as const)('a changed %s after a failure gets a new id and the new region', async (_name, edit, expected) => {
     const { user, createThread } = await fillAndFailOnce(new ApiFailure(503, 'later'))
-    typeLocation('1:1..10')
+    edit()
     await user.click(post())
     await waitFor(() => {
       expect(createThread).toHaveBeenCalledTimes(2)
     })
     expect(createThread.mock.calls[1]?.[0]).not.toBe(createThread.mock.calls[0]?.[0])
-    expect(createThread.mock.calls[0]?.[1]).toMatchObject({ start: 0, end: 9 })
-    expect(createThread.mock.calls[1]?.[1]).toMatchObject({ start: 0, end: 10 })
+    expect(createThread.mock.calls[0]?.[1]).toMatchObject({ sequence: 'NC_000001.1', start: 0, end: 9 })
+    expect(createThread.mock.calls[1]?.[1]).toMatchObject(expected)
   })
 
   it('after the new id is used, a further failure and the same content re-send that id again', async () => {
     const { user, createThread } = await fillAndFailOnce(new ApiFailure(0, 'down'))
-    typeLocation('1:1..10')
+    typeEnd('10')
     await user.click(post())
     await waitFor(() => {
       expect(createThread).toHaveBeenCalledTimes(2)
@@ -478,11 +645,12 @@ describe('the request id', () => {
     expect(createThread.mock.calls[2]?.[0]).toBe(createThread.mock.calls[1]?.[0])
   })
 
-  it('a location change before any failure keeps the id', async () => {
+  it('a field change before any failure keeps the id', async () => {
     const { user, createThread } = await openEmptyForm()
     createThread.mockResolvedValue(thread('t'))
-    typeLocation('1:1..9')
-    typeLocation('1:1..12')
+    fill('NC_000001.1', '1', '9')
+    typeEnd('12')
+    chooseSequence('NC_000002.1')
     typeBody('x')
     await user.click(post())
     await waitFor(() => {
@@ -493,29 +661,75 @@ describe('the request id', () => {
 })
 
 describe('a draft kept across a sign-in', () => {
-  it('keeps the typed location after a 401 and restores it', async () => {
+  it('keeps the typed fields after a 401 and restores them', async () => {
     const { user, createThread } = await openEmptyForm()
     createThread.mockRejectedValue(new ApiFailure(401, 'no session'))
-    typeLocation('chr1:10..20')
+    fill('NC_000001.1', '10', '20')
     typeBody('typed while the session ended')
     await user.click(post())
     await waitFor(() => {
-      expect(take(ACC)).toMatchObject({ location: 'chr1:10..20', body: 'typed while the session ended' })
+      expect(take(ACC)).toMatchObject({
+        sequence: 'NC_000001.1',
+        start: '10',
+        end: '20',
+        body: 'typed while the session ended',
+      })
     })
   })
 
   it('a stored draft with typed text and no region comes back as it was', async () => {
-    keep({ accession: ACC, target: { kind: 'range' }, id: uuid(50), body: 'half', location: 'chr1:5..' })
+    keep({
+      accession: ACC,
+      target: { kind: 'range' },
+      id: uuid(50),
+      body: 'half',
+      sequence: 'NC_000001.1',
+      start: '5',
+      end: '',
+    })
     setup()
     await waitFor(() => {
       expect(bodyBox().value).toBe('half')
     })
-    expect(locationBox().value).toBe('chr1:5..')
+    expect(sequenceBox().value).toBe('NC_000001.1')
+    expect(startBox().value).toBe('5')
+    expect(endBox().value).toBe('')
     expect(screen.getByRole('heading', { name: 'New comment' })).toBeTruthy()
   })
 
-  it('a restored draft with a complete location can post it', async () => {
-    keep({ accession: ACC, target: { kind: 'range' }, id: uuid(51), body: 'ok', location: '2:1..5' })
+  it('a draft kept with the old single location comes back split into the three fields', async () => {
+    sessionStorage.setItem(
+      'gb.comment-draft',
+      JSON.stringify({
+        accession: ACC,
+        target: { kind: 'range' },
+        id: uuid(52),
+        body: 'old',
+        location: 'chr1:1,201..1,400',
+        savedAt: Date.now(),
+      }),
+    )
+    setup()
+    await waitFor(() => {
+      expect(bodyBox().value).toBe('old')
+    })
+    // The alias stands for its sequence: the select shows the canonical one.
+    expect(sequenceBox().value).toBe('NC_000001.1')
+    expect(startBox().value).toBe('1,201')
+    expect(endBox().value).toBe('1,400')
+    expect(screen.getByRole('heading', { name: 'Comment on NC_000001.1:1,201..1,400' })).toBeTruthy()
+  })
+
+  it('a restored draft with complete fields can post them, an alias resolving to its sequence', async () => {
+    keep({
+      accession: ACC,
+      target: { kind: 'range' },
+      id: uuid(51),
+      body: 'ok',
+      sequence: '2',
+      start: '1',
+      end: '5',
+    })
     const { user, createThread } = setup()
     createThread.mockResolvedValue(thread('t'))
     await waitFor(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject, type SubmitEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { signInPath } from '../account/paths'
 import { useSession } from '../account/SessionContext'
@@ -8,13 +8,16 @@ import { useApi } from '../api/ApiContext'
 import type { NewThreadInput } from '../api/comments'
 import { ApiFailure } from '../api/errors'
 import type { components } from '../api/schema'
-import { displayLocation, resolveRange, type Region } from '../genome/location'
+import { displayLocation, findSequence, resolveFields, type FieldName, type Region } from '../genome/location'
+import { chromosomeLabel, chromosomes, otherSequences } from '../genome/sequenceLabels'
 import { useComments } from './CommentsContext'
 import { keep, type Draft } from './draftStore'
 import { commentFailureMessage } from './messages'
 import { commentBodyProblem } from './rules'
 
 type Sequence = components['schemas']['Sequence']
+
+const FIELDS: FieldName[] = ['sequence', 'start', 'end']
 
 function newThreadInput(draft: Draft, region: Region): NewThreadInput {
   const { target } = draft
@@ -26,6 +29,53 @@ function newThreadInput(draft: Draft, region: Region): NewThreadInput {
     body: draft.body,
     ...(target.kind === 'feature' && { featureContext: target.claim }),
   }
+}
+
+function PositionField({
+  name,
+  label,
+  id,
+  value,
+  problem,
+  disabled,
+  inputRef,
+  onEdit,
+}: {
+  name: 'start' | 'end'
+  label: string
+  id: string
+  value: string
+  problem: string | undefined
+  disabled: boolean
+  inputRef: RefObject<HTMLInputElement | null>
+  onEdit: (name: FieldName, value: string) => void
+}) {
+  return (
+    <div className="field range-field-position">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        name={name}
+        type="text"
+        inputMode="numeric"
+        ref={inputRef}
+        value={value}
+        disabled={disabled}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={problem !== undefined ? true : undefined}
+        aria-describedby={problem !== undefined ? `${id}-error` : undefined}
+        onChange={(e) => {
+          onEdit(name, e.target.value)
+        }}
+      />
+      {problem !== undefined && (
+        <div id={`${id}-error`} className="field-error">
+          {problem}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** The panel's new-thread form. User text and server messages are rendered as text only. */
@@ -53,9 +103,11 @@ export function NewThreadForm({
   // After a failed attempt the next edit gets a new id (the same id is only for re-sending the same content).
   const failed = useRef(false)
   const [failures, setFailures] = useState(0)
-  const [locationProblem, setLocationProblem] = useState<string | undefined>(undefined)
+  const [fieldProblems, setFieldProblems] = useState<Partial<Record<FieldName, string>>>({})
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const locationInput = useRef<HTMLInputElement>(null)
+  const sequenceInput = useRef<HTMLSelectElement>(null)
+  const startInput = useRef<HTMLInputElement>(null)
+  const endInput = useRef<HTMLInputElement>(null)
   const alert = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   const fieldId = useId()
@@ -70,7 +122,7 @@ export function NewThreadForm({
   // The form is opened from JBrowse menus, where focus is on the page body.
   useEffect(() => {
     if (!signedIn) return
-    if (locationInput.current && draft.location === '') locationInput.current.focus()
+    if (sequenceInput.current && draft.sequence === '') sequenceInput.current.focus()
     else textarea.current?.focus()
     // Only when the form first becomes usable: later edits must not move focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,8 +132,8 @@ export function NewThreadForm({
     if (failures > 0) alert.current?.focus()
   }, [failures])
   const { target } = draft
-  const typed = target.kind === 'range' ? resolveRange(draft.location, sequences) : undefined
-  // A feature's region is locked; a range's is whatever the Location field resolves to.
+  const typed = target.kind === 'range' ? resolveFields(draft.sequence, draft.start, draft.end, sequences) : undefined
+  // A feature's region is locked; a range's is whatever the Sequence, Start and End fields resolve to.
   const region = target.kind === 'feature' ? target.region : typed?.region
   const heading = region ? `Comment on ${displayLocation(region)}` : 'New comment'
 
@@ -131,14 +183,35 @@ export function NewThreadForm({
     )
   }
 
+  const chromosomeList = chromosomes(sequences)
+  const otherList = otherSequences(sequences)
+  // The same lookup as resolveFields, so the select shows the sequence a post would go to.
+  const named = findSequence(draft.sequence, sequences)
+  const selected = named?.name ?? ''
+
+  function edit(name: FieldName, value: string) {
+    // Start and End are checked against each other (start after end), so editing either clears both.
+    setFieldProblems((prev) =>
+      name === 'sequence' ? { ...prev, sequence: undefined } : { ...prev, start: undefined, end: undefined },
+    )
+    // A different location is a different request: the server answers 409 to one id with two anchors.
+    if (failed.current) {
+      failed.current = false
+      updateDraft({ [name]: value, id: crypto.randomUUID() })
+    } else {
+      updateDraft({ [name]: value })
+    }
+  }
+
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const found = commentBodyProblem(draft.body)
     setProblem(found)
-    setLocationProblem(typed?.error)
+    setFieldProblems(typed?.problems ?? {})
     setError(undefined)
-    if (typed?.error !== undefined) {
-      locationInput.current?.focus()
+    if (typed?.problems !== undefined) {
+      const first = FIELDS.find((name) => typed.problems[name] !== undefined)
+      if (first) ({ sequence: sequenceInput, start: startInput, end: endInput })[first].current?.focus()
       return
     }
     if (found !== undefined || region === undefined) {
@@ -180,36 +253,67 @@ export function NewThreadForm({
         </div>
       )}
       {target.kind === 'range' && (
-        <div className="field">
-          <label htmlFor={`${fieldId}-location`}>Location</label>
-          <input
-            id={`${fieldId}-location`}
-            name="location"
-            type="text"
-            ref={locationInput}
-            value={draft.location}
+        <div className="range-fields">
+          <div className="field range-field-sequence">
+            <label htmlFor={`${fieldId}-sequence`}>Sequence</label>
+            <select
+              id={`${fieldId}-sequence`}
+              name="sequence"
+              ref={sequenceInput}
+              value={selected}
+              disabled={submitting}
+              aria-invalid={fieldProblems.sequence !== undefined ? true : undefined}
+              aria-describedby={fieldProblems.sequence !== undefined ? `${fieldId}-sequence-error` : undefined}
+              onChange={(e) => {
+                edit('sequence', e.target.value)
+              }}
+            >
+              {selected === '' && (
+                <option value="" disabled>
+                  Choose a sequence
+                </option>
+              )}
+              {chromosomeList.map((s) => (
+                <option key={s.name} value={s.name}>
+                  {chromosomeLabel(s)}
+                </option>
+              ))}
+              {otherList.length > 0 && (
+                <optgroup label="Other sequences">
+                  {otherList.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {chromosomeLabel(s)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            {fieldProblems.sequence !== undefined && (
+              <div id={`${fieldId}-sequence-error`} className="field-error">
+                {fieldProblems.sequence}
+              </div>
+            )}
+          </div>
+          <PositionField
+            name="start"
+            label="Start"
+            id={`${fieldId}-start`}
+            value={draft.start}
+            problem={fieldProblems.start}
             disabled={submitting}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="NC_000001.1:1,201..1,400"
-            aria-invalid={locationProblem !== undefined ? true : undefined}
-            aria-describedby={locationProblem !== undefined ? `${fieldId}-location-error` : undefined}
-            onChange={(e) => {
-              setLocationProblem(undefined)
-              // A different location is a different request: the server answers 409 to one id with two anchors.
-              if (failed.current) {
-                failed.current = false
-                updateDraft({ location: e.target.value, id: crypto.randomUUID() })
-              } else {
-                updateDraft({ location: e.target.value })
-              }
-            }}
+            inputRef={startInput}
+            onEdit={edit}
           />
-          {locationProblem !== undefined && (
-            <div id={`${fieldId}-location-error`} className="field-error">
-              {locationProblem}
-            </div>
-          )}
+          <PositionField
+            name="end"
+            label="End"
+            id={`${fieldId}-end`}
+            value={draft.end}
+            problem={fieldProblems.end}
+            disabled={submitting}
+            inputRef={endInput}
+            onEdit={edit}
+          />
         </div>
       )}
       <div className="field">

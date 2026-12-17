@@ -2,14 +2,29 @@ import type { DraftTarget } from './bridge'
 
 /**
  * A comment being written. `id` is the client-generated thread id, re-sent while the content is unchanged.
- * `location` is the typed 1-based text of a range draft ('' while empty, and for a feature draft, whose region is locked).
+ * `sequence`, `start` and `end` are the typed fields of a range draft (1-based inclusive text; all '' while empty,
+ * and for a feature draft, whose region is locked).
  */
 export interface Draft {
   accession: string
   target: DraftTarget
   id: string
   body: string
-  location: string
+  sequence: string
+  start: string
+  end: string
+}
+
+// Drafts kept before the three fields existed hold one `ref:start..end` text.
+function splitLocation(location: string): { sequence: string; start: string; end: string } {
+  const colon = location.lastIndexOf(':')
+  if (colon <= 0) return { sequence: '', start: '', end: '' }
+  const sequence = location.slice(0, colon).trim()
+  const parts = location.slice(colon + 1).split(/\.\.|-/)
+  // More than one separator was never a valid location: keep the sequence, leave the positions to retype.
+  if (parts.length > 2) return { sequence, start: '', end: '' }
+  const [start = '', end = start] = parts
+  return { sequence, start: start.trim(), end: end.trim() }
 }
 
 const KEY = 'gb.comment-draft'
@@ -62,10 +77,27 @@ function parse(raw: string): { draft: Draft; savedAt: number } | undefined {
     return undefined
   }
   if (typeof value !== 'object' || value === null) return undefined
-  const { accession, target, id, body, location, savedAt } = value as Record<string, unknown>
+  const {
+    accession,
+    target,
+    id,
+    body,
+    location,
+    sequence,
+    start: typedStart,
+    end: typedEnd,
+    savedAt,
+  } = value as Record<string, unknown>
   if (typeof savedAt !== 'number') return undefined
   if (typeof accession !== 'string' || typeof id !== 'string' || typeof body !== 'string') return undefined
-  if (typeof location !== 'string') return undefined
+  let fields: { sequence: string; start: string; end: string }
+  if (typeof sequence === 'string' && typeof typedStart === 'string' && typeof typedEnd === 'string') {
+    fields = { sequence, start: typedStart, end: typedEnd }
+  } else if (typeof location === 'string') {
+    fields = splitLocation(location)
+  } else {
+    return undefined
+  }
   if (typeof target !== 'object' || target === null) return undefined
   const { kind, region, claim } = target as Record<string, unknown>
   if (kind !== 'range' && kind !== 'feature') return undefined
@@ -83,7 +115,7 @@ function parse(raw: string): { draft: Draft; savedAt: number } | undefined {
     if (typeof annotationSetId !== 'string' || typeof featureId !== 'string') return undefined
     if (typeof part !== 'string' || !PARTS.includes(part)) return undefined
   }
-  return { draft: { accession, target: target as DraftTarget, id, body, location }, savedAt }
+  return { draft: { accession, target: target as DraftTarget, id, body, ...fields }, savedAt }
 }
 
 /** A reply being written; `id` is the client-generated comment id, re-sent while the text is unchanged. */

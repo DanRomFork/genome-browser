@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.62 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.63 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.63:**
+- F6.2: the New comment form's Location field is now three: Sequence (chromosomes first with their first alias, then "Other sequences"), Start and End (1-based inclusive, commas allowed, 9-digit positions fit), Sequence on its own row and Start and End beside each other. The checks are the same as the server's, each message on its own field, focus on the first bad one; Start and End are checked together, so editing either clears both messages. The rubber band fills all three. A draft kept in the old single-field form is converted when read (a malformed old location keeps only its sequence). Maintainer request after the dry run.
 
 **Changes in v0.62:**
 - F6.1: a "Chromosome" dropdown beside the Genome dropdown lists the assembly's RefSeq chromosomes (`NC_` names, with their first alias, e.g. "NC_051861.1 (Chr1)"); choosing one shows the whole chromosome, keeps an open thread, and adds no history entry (the URL follows by replace, as for a pan). On a scaffold it shows "Other sequence"; with no `NC_` sequences it is hidden. Scaffolds stay reachable through the location box (maintainer request after the dry run). Fixed with it: moving the view to another sequence (this list, and "Show in view" for a thread on a different sequence) failed silently, because JBrowse's `navTo` only searches the sequence shown; the shared helper now uses `navToLocations`.

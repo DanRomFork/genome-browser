@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { apiAs, deleteComment, isMarkersAbort, throwawayUser, type ThrowawayUser } from '../support/comments.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { LinearGenomeView } from './pages/linear-genome-view.ts'
@@ -183,7 +183,10 @@ test.describe('creating a comment', () => {
     await expect(page).toHaveURL(/^[^?]*\/\?assembly=/)
     await expect(panel.getByRole('textbox', { name: 'Comment' })).toBeVisible()
     await expect(panel.getByRole('heading', { level: 4 })).toHaveText(before)
-    await expect(panel.getByRole('textbox', { name: 'Location' })).toHaveValue(before.replace('Comment on ', ''))
+    const [, sequence = '', first = '', last = ''] = /^Comment on (.+):([\d,]+)\.\.([\d,]+)$/.exec(before) ?? []
+    await expect(panel.getByRole('combobox', { name: 'Sequence' })).toHaveValue(sequence)
+    await expect(panel.getByRole('textbox', { name: 'Start' })).toHaveValue(first)
+    await expect(panel.getByRole('textbox', { name: 'End' })).toHaveValue(last)
     await panel.getByRole('button', { name: 'Cancel' }).click()
     await expect(panel.getByRole('textbox', { name: 'Comment' })).toHaveCount(0)
   })
@@ -318,11 +321,12 @@ test.describe('commenting on a feature', () => {
   })
 })
 
-// Coordinate entry: "New comment…" opens an empty form whose Location field takes the range. The posts are a fresh
-// user's (throwawayUser), so alice's and bob's hourly budgets (see apiAs) are untouched; one user serves the whole
-// describe. The range is 1,201..1,400 on NC_000002.1, between the rubber-band thread (1,501..1,800) and the start of
-// the view; every test deletes what it made.
-const TYPED = { text: `${SEQUENCE}:1,201-1,400`, shown: `${SEQUENCE}:1,201..1,400`, start: 1200, end: 1400 }
+// Coordinate entry: "New comment…" opens an empty form whose Sequence, Start and End fields take the range. The posts
+// are a fresh user's (throwawayUser), so alice's and bob's hourly budgets (see apiAs) are untouched; one user serves the
+// whole describe. The range is 1,201..1,400 on NC_000002.1, between the rubber-band thread (1,501..1,800) and the start
+// of the view; every test deletes what it made.
+const TYPED = { start: '1,201', end: '1,400', shown: `${SEQUENCE}:1,201..1,400`, startBp: 1200, endBp: 1400 }
+const WHOLE = 'Enter a whole number, like 1,201.'
 
 test.describe('coordinate entry', () => {
   test.setTimeout(120_000)
@@ -356,7 +360,7 @@ test.describe('coordinate entry', () => {
     attempted.clear()
   })
 
-  test('New comment…, type the location, post: the heading shows the resolved range and a marker appears', async ({
+  test('New comment…, choose the sequence, type Start and End, post: the heading shows the resolved range and a marker appears', async ({
     page,
     signedIn,
     pageProblems,
@@ -367,15 +371,21 @@ test.describe('coordinate entry', () => {
     await expect(markers(page).locationBox).toHaveValue(/\.\./)
     await panel.getByRole('button', { name: /^New comment/ }).click()
 
-    // An empty form, with the cursor in Location.
-    const location = panel.getByRole('textbox', { name: 'Location' })
+    // An empty form, with the cursor in Sequence.
+    const sequence = panel.getByRole('combobox', { name: 'Sequence' })
+    const start = panel.getByRole('textbox', { name: 'Start' })
+    const end = panel.getByRole('textbox', { name: 'End' })
     await expect(panel.getByRole('heading', { name: 'New comment', exact: true })).toBeVisible()
-    await expect(location).toHaveValue('')
-    await expect(location).toBeFocused()
+    await expect(sequence).toHaveValue('')
+    await expect(start).toHaveValue('')
+    await expect(end).toHaveValue('')
+    await expect(sequence).toBeFocused()
     await expect(panel.getByRole('button', { name: /^New comment/ })).toHaveCount(0)
 
-    // The heading follows the typed text; commas and a dash are fine.
-    await location.fill(TYPED.text)
+    // The heading follows the fields; commas are fine.
+    await sequence.selectOption(SEQUENCE)
+    await start.fill(TYPED.start)
+    await end.fill(TYPED.end)
     await expect(panel.getByRole('heading', { name: `Comment on ${TYPED.shown}`, exact: true })).toBeVisible()
     await panel.getByRole('textbox', { name: 'Comment' }).fill('Typed in by coordinates.')
     await panel.getByRole('button', { name: 'Post' }).click()
@@ -390,7 +400,7 @@ test.describe('coordinate entry', () => {
       start: number
       end: number
     }
-    expect(stored).toMatchObject({ sequence: SEQUENCE, start: TYPED.start, end: TYPED.end })
+    expect(stored).toMatchObject({ sequence: SEQUENCE, start: TYPED.startBp, end: TYPED.endBp })
 
     const view = markers(page)
     await view.waitForFeatures()
@@ -399,55 +409,138 @@ test.describe('coordinate entry', () => {
     expect(pageProblems.filter((p) => !isMarkersAbort(p))).toEqual([])
   })
 
-  test('a bad location shows an inline error, sends nothing, and can be fixed in place', async ({ page, signedIn }) => {
+  test('a bad value shows its message on its own field, sends nothing, and can be fixed in place', async ({
+    page,
+    signedIn,
+  }) => {
     await signedIn(author)
     await page.goto(URL_AT)
     const panel = panelOf(page)
     await expect(markers(page).locationBox).toHaveValue(/\.\./)
     await panel.getByRole('button', { name: /^New comment/ }).click()
-    const location = panel.getByRole('textbox', { name: 'Location' })
+    const sequence = panel.getByRole('combobox', { name: 'Sequence' })
+    const start = panel.getByRole('textbox', { name: 'Start' })
+    const end = panel.getByRole('textbox', { name: 'End' })
     const comment = panel.getByRole('textbox', { name: 'Comment' })
     await comment.fill('Not posted yet.')
+    const post = panel.getByRole('button', { name: 'Post' })
 
-    const tries: [string, string][] = [
-      ['nonsense', 'Enter a location like NC_000001.1:1,201..1,400.'],
-      ['chrNope:1..10', 'There is no sequence named chrNope in this assembly.'],
-      [`${SEQUENCE}:0..10`, 'Positions start at 1.'],
-      [`${SEQUENCE}:20..10`, 'The start must not be after the end.'],
-      [`${SEQUENCE}:1..3,001`, `${SEQUENCE} is 3,000 bp long.`],
+    // No sequence chosen: the message is on the select, which takes focus.
+    await start.fill('1')
+    await end.fill('10')
+    await post.click()
+    await expect(panel.getByText('Choose a sequence.', { exact: true })).toBeVisible()
+    await expect(sequence).toHaveAttribute('aria-invalid', 'true')
+    await expect(sequence).toBeFocused()
+    await expect(start).not.toHaveAttribute('aria-invalid', 'true')
+    await sequence.selectOption(SEQUENCE)
+    await expect(sequence).not.toHaveAttribute('aria-invalid', 'true')
+
+    const tries: { start: string; end: string; field: Locator; message: string; others: Locator[] }[] = [
+      { start: 'nonsense', end: '10', field: start, message: WHOLE, others: [end] },
+      { start: '1', end: '1e3', field: end, message: WHOLE, others: [start] },
+      { start: '0', end: '10', field: start, message: 'Positions start at 1.', others: [end] },
+      { start: '20', end: '10', field: start, message: 'The start must not be after the end.', others: [end] },
+      { start: '1', end: '3,001', field: end, message: `${SEQUENCE} is 3,000 bp long.`, others: [start] },
     ]
-    for (const [text, message] of tries) {
-      await location.fill(text)
-      await panel.getByRole('button', { name: 'Post' }).click()
+    for (const { start: s, end: e, field, message, others } of tries) {
+      await start.fill(s)
+      await end.fill(e)
+      await post.click()
       await expect(panel.getByText(message, { exact: true })).toBeVisible()
-      await expect(location).toHaveAttribute('aria-invalid', 'true')
-      await expect(location).toBeFocused()
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      await expect(field).toBeFocused()
+      for (const other of others) await expect(other).not.toHaveAttribute('aria-invalid', 'true')
     }
     expect(attempted.size).toBe(0)
     expect(threadParam(page)).toBeNull()
 
-    // Typing clears the message; Cancel leaves nothing behind.
-    await location.fill(TYPED.text)
-    await expect(location).not.toHaveAttribute('aria-invalid', 'true')
+    // Both positions bad: both messages show and Start takes focus.
+    await start.fill('x')
+    await end.fill('y')
+    await post.click()
+    await expect(panel.getByText(WHOLE, { exact: true })).toHaveCount(2)
+    await expect(start).toBeFocused()
+
+    // Start and End are checked together, so typing in either clears both messages; Cancel leaves nothing behind.
+    await start.fill(TYPED.start)
+    await expect(start).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(end).not.toHaveAttribute('aria-invalid', 'true')
+    await end.fill(TYPED.end)
     await expect(panel.locator('.field-error')).toHaveCount(0)
     await panel.getByRole('button', { name: 'Cancel' }).click()
-    await expect(location).toHaveCount(0)
+    await expect(sequence).toHaveCount(0)
     await expect(panel.getByRole('button', { name: /^New comment/ })).toBeVisible()
     expect(attempted.size).toBe(0)
   })
 
-  test('the rubber band fills the same field, which stays editable', async ({ page, signedIn }) => {
+  test('the rubber band fills Sequence, Start and End, which stay editable', async ({ page, signedIn }) => {
     await signedIn(author)
     await page.goto(URL_AT)
     const panel = panelOf(page)
     await commentOnRange(page)
-    const location = panel.getByRole('textbox', { name: 'Location' })
-    await expect(location).toHaveValue(new RegExp(`^${SEQUENCE}:[\\d,]+\\.\\.[\\d,]+$`))
+    const sequence = panel.getByRole('combobox', { name: 'Sequence' })
+    const start = panel.getByRole('textbox', { name: 'Start' })
+    const end = panel.getByRole('textbox', { name: 'End' })
+    await expect(sequence).toHaveValue(SEQUENCE)
+    await expect(start).toHaveValue(/^[\d,]+$/)
+    await expect(end).toHaveValue(/^[\d,]+$/)
     const heading = panel.getByRole('heading', { level: 4 })
-    await expect(heading).toHaveText(`Comment on ${await location.inputValue()}`)
-    await location.fill(TYPED.text)
+    await expect(heading).toHaveText(`Comment on ${SEQUENCE}:${await start.inputValue()}..${await end.inputValue()}`)
+    await start.fill(TYPED.start)
+    await end.fill(TYPED.end)
     await expect(heading).toHaveText(`Comment on ${TYPED.shown}`)
     await panel.getByRole('button', { name: 'Cancel' }).click()
     expect(attempted.size).toBe(0)
+  })
+
+  test('at 1280 px wide a 9-digit position shows in full in Start and End, and the chromosome label is not cut off', async ({
+    page,
+    signedIn,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await signedIn(author)
+    await page.goto(URL_AT)
+    const panel = panelOf(page)
+    await expect(markers(page).locationBox).toHaveValue(/\.\./)
+    await panel.getByRole('button', { name: /^New comment/ }).click()
+    const sequence = panel.getByRole('combobox', { name: 'Sequence' })
+    const start = panel.getByRole('textbox', { name: 'Start' })
+    const end = panel.getByRole('textbox', { name: 'End' })
+    await sequence.selectOption(SEQUENCE)
+    await start.fill('123,456,789')
+    await end.fill('987,654,321')
+    await expect(start).toHaveValue('123,456,789')
+
+    for (const box of [start, end]) {
+      const widths = await box.evaluate((el: HTMLInputElement) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+      expect(widths.scroll).toBeLessThanOrEqual(widths.client)
+    }
+    // The chosen option's text, measured in the select's own font, fits between its padding and the arrow.
+    const fit = await sequence.evaluate((el: HTMLSelectElement) => {
+      const label = el.selectedOptions.item(0)?.textContent ?? ''
+      const style = getComputedStyle(el)
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) throw new Error('no canvas')
+      context.font = style.font
+      const arrow = 24
+      const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - arrow
+      return { label, text: context.measureText(label).width, room }
+    })
+    expect(fit.label).toMatch(new RegExp(`^${SEQUENCE.replace('.', '\\.')}( \\(.+\\))?$`))
+    expect(fit.text).toBeLessThanOrEqual(fit.room)
+    // The three fields do not run past the panel.
+    const panelBox = await panel.boundingBox()
+    for (const field of [sequence, start, end]) {
+      const fieldBox = await field.boundingBox()
+      expect((fieldBox?.x ?? 0) + (fieldBox?.width ?? 0)).toBeLessThanOrEqual(
+        (panelBox?.x ?? 0) + (panelBox?.width ?? 0),
+      )
+    }
+    // Sequence has its own row; Start and End share the next one.
+    const [seqBox, startBox, endBox] = await Promise.all([sequence, start, end].map((f) => f.boundingBox()))
+    expect(startBox?.y).toBe(endBox?.y)
+    expect(startBox?.y ?? 0).toBeGreaterThan((seqBox?.y ?? 0) + (seqBox?.height ?? 0) - 1)
+    await panel.getByRole('button', { name: 'Cancel' }).click()
   })
 })

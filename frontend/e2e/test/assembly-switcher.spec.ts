@@ -22,6 +22,8 @@ const THREAD_AT = { assembly: SPIKE, sequence: 'NC_000001.1', start: 1000, end: 
 const SPIKE_LOC = 'NC_000001.1:2001..3000'
 const BODY = `A spike thread seen from the other genome. [${String(Date.now())}]`
 
+// A genome switch remounts the view; on WebKit that has taken more than the default 5 s.
+const SWITCH_TIMEOUT = 15_000
 const select = (page: Page) => page.getByRole('combobox', { name: 'Genome' })
 const chromosome = (page: Page) => page.getByRole('combobox', { name: 'Chromosome' })
 const annotations = (page: Page) => new LinearGenomeView(page, { trackId: TRACK })
@@ -81,7 +83,7 @@ test.describe('assembly switcher with two genomes', () => {
     expect(params.has('loc')).toBe(false)
     expect(params.has('thread')).toBe(false)
     await expect(page.getByRole('heading', { level: 2, name: /Tinyus secundus/ })).toContainText('tiny2')
-    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
     await view.waitForFeatures()
     await view.waitForBlocks()
     await expect(page).not.toHaveTitle(spikeTitle)
@@ -101,7 +103,7 @@ test.describe('assembly switcher with two genomes', () => {
     await page.goForward()
     await expect.poll(() => new URL(page.url()).searchParams.get('assembly')).toBe(TINY2)
     await expect(select(page)).toHaveValue(TINY2)
-    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
     await view.waitForFeatures()
     expect(problemsOf(pageProblems)).toEqual([])
   })
@@ -111,7 +113,7 @@ test.describe('assembly switcher with two genomes', () => {
     const view = annotations(page)
     await view.waitForFeatures()
     await select(page).selectOption(TINY2)
-    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
     await view.waitForFeatures()
 
     await view.search('tinA')
@@ -153,7 +155,7 @@ test.describe('assembly switcher with two genomes', () => {
     await select(page).selectOption(TINY2)
     await expect(select(page)).toHaveValue(TINY2)
     await annotations(page).waitForFeatures()
-    await expect(annotations(page).locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(annotations(page).locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
 
     await select(page).selectOption(SPIKE)
     await expect(select(page)).toHaveValue(SPIKE)
@@ -186,7 +188,7 @@ test.describe('assembly switcher with two genomes', () => {
     // The other genome opens at its default; a spike place must not be saved for it or applied to it.
     await select(page).selectOption(TINY2)
     await expect.poll(assemblyParam).toBe(TINY2)
-    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(view.locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
     await view.waitForFeatures()
     await view.goTo(TINY2_PLACE)
     await expect(view.locationBox).toHaveValue('NC_000011.1:1,501..2,500')
@@ -233,7 +235,7 @@ test.describe('assembly switcher with two genomes', () => {
 
     await select(page).selectOption(TINY2)
     await expect(select(page)).toHaveValue(TINY2)
-    await expect(annotations(page).locationBox).toHaveValue('NC_000011.1:1..4,000')
+    await expect(annotations(page).locationBox).toHaveValue('NC_000011.1:1..4,000', { timeout: SWITCH_TIMEOUT })
     const tiny2 = chromosome(page).getByRole('option')
     await expect(tiny2).toHaveCount(1)
     await expect(tiny2.first()).toHaveText(/^NC_000011\.1( \(.+\))?$/)

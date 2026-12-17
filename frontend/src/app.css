@@ -61,6 +61,40 @@ header {
   color: #b00020;
 }
 
+.range-fields {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+}
+
+.range-field-sequence {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.range-field-sequence select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.range-field-position {
+  flex: 0 0 auto;
+}
+
+.range-field-position input {
+  width: 14ch;
+  box-sizing: content-box;
+}
+
+.range-field-position .field-error {
+  max-width: 16ch;
+}
+
+.new-thread textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .field-hint {
   font-size: 0.875rem;
   color: #555;

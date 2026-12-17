@@ -72,7 +72,43 @@ describe('CommentsProvider', () => {
     act(() => {
       current().startDraft(A)
     })
-    expect(current().draft).toEqual({ accession: ACC, target: A, id: uuid(1), body: '', location: 'NC_000001.1:2..5' })
+    expect(current().draft).toEqual({
+      accession: ACC,
+      target: A,
+      id: uuid(1),
+      body: '',
+      sequence: 'NC_000001.1',
+      start: '2',
+      end: '5',
+    })
+  })
+
+  it('startDraft fills Sequence, Start (1-based) and End with thousands separators', () => {
+    mount()
+    const big: DraftTarget = { kind: 'range', region: { refName: 'NC_000001.1', start: 123_456_788, end: 123_456_789 } }
+    act(() => {
+      current().startDraft(big)
+    })
+    expect(current().draft).toMatchObject({ sequence: 'NC_000001.1', start: '123,456,789', end: '123,456,789' })
+  })
+
+  it('startDraft with a range without a region leaves the three fields empty', () => {
+    mount()
+    act(() => {
+      current().startDraft({ kind: 'range' })
+    })
+    expect(current().draft).toMatchObject({ sequence: '', start: '', end: '' })
+  })
+
+  it('updateDraft changes one field and leaves the others', () => {
+    mount()
+    act(() => {
+      current().startDraft(A)
+    })
+    act(() => {
+      current().updateDraft({ end: '9' })
+    })
+    expect(current().draft).toMatchObject({ sequence: 'NC_000001.1', start: '2', end: '9' })
   })
 
   it('updateDraft changes the body and the id independently, leaving the rest', () => {
@@ -88,7 +124,9 @@ describe('CommentsProvider', () => {
       target: A,
       id: uuid(1),
       body: 'hi',
-      location: 'NC_000001.1:2..5',
+      sequence: 'NC_000001.1',
+      start: '2',
+      end: '5',
     })
     act(() => {
       current().updateDraft({ id: 'new-id' })
@@ -98,7 +136,9 @@ describe('CommentsProvider', () => {
       target: A,
       id: 'new-id',
       body: 'hi',
-      location: 'NC_000001.1:2..5',
+      sequence: 'NC_000001.1',
+      start: '2',
+      end: '5',
     })
     act(() => {
       current().updateDraft({ body: 'bye', id: 'x' })
@@ -131,7 +171,9 @@ describe('CommentsProvider', () => {
       target: A,
       id: uuid(1),
       body: 'writing',
-      location: 'NC_000001.1:2..5',
+      sequence: 'NC_000001.1',
+      start: '2',
+      end: '5',
     })
     expect(current().draftNotice).toBe(NOTICE)
   })
@@ -168,7 +210,9 @@ describe('CommentsProvider', () => {
       target: B,
       id: uuid(2),
       body: '',
-      location: 'NC_000002.1:11..20',
+      sequence: 'NC_000002.1',
+      start: '11',
+      end: '20',
     })
     expect(current().draftNotice).toBeUndefined()
   })
@@ -224,7 +268,15 @@ describe('CommentsProvider', () => {
   })
 
   describe('restoring a kept draft on mount', () => {
-    const kept = { accession: ACC, target: A, id: uuid(40), body: 'came back', location: 'NC_000001.1:1..10' }
+    const kept = {
+      accession: ACC,
+      target: A,
+      id: uuid(40),
+      body: 'came back',
+      sequence: 'NC_000001.1',
+      start: '1',
+      end: '10',
+    }
 
     it('restores it, exactly, and empties the slot', () => {
       keep(kept)
@@ -357,7 +409,9 @@ describe('CommentsProvider', () => {
         target: A,
         id: uuid(1),
         body: 'typing',
-        location: 'NC_000001.1:2..5',
+        sequence: 'NC_000001.1',
+        start: '2',
+        end: '5',
       })
     })
 

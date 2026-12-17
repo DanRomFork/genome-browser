@@ -10,7 +10,9 @@ const draft: Draft = {
   target: { kind: 'range', region: { refName: 'NC_000001.1', start: 10, end: 20 } },
   id: '11111111-1111-4111-8111-111111111111',
   body: 'line one\nline <b>two</b>',
-  location: 'NC_000001.1:11..20',
+  sequence: 'NC_000001.1',
+  start: '11',
+  end: '20',
 }
 
 afterEach(() => {
@@ -39,20 +41,73 @@ describe('draftStore', () => {
   })
 
   it('round-trips a range draft with typed text and no region yet', () => {
-    const typed: Draft = { ...draft, target: { kind: 'range' }, location: ' chr1:5..9 ' }
+    const typed: Draft = { ...draft, target: { kind: 'range' }, sequence: ' chr1 ', start: ' 5', end: '9 ' }
     keep(typed)
     expect(take(ACC)).toEqual(typed)
   })
 
-  it('round-trips an empty location', () => {
-    const empty: Draft = { ...draft, target: { kind: 'range' }, location: '' }
+  it('round-trips empty fields', () => {
+    const empty: Draft = { ...draft, target: { kind: 'range' }, sequence: '', start: '', end: '' }
     keep(empty)
     expect(take(ACC)).toEqual(empty)
   })
 
-  it('a draft stored before the location field existed is dropped', () => {
-    sessionStorage.setItem(KEY, JSON.stringify({ ...draft, location: undefined, savedAt: Date.now() }))
+  it('a draft without the three fields or an old location is dropped', () => {
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ ...draft, sequence: undefined, start: undefined, end: undefined, savedAt: Date.now() }),
+    )
     expect(take(ACC)).toBeUndefined()
+  })
+
+  describe('a draft kept with the old single location is converted when read', () => {
+    const old = (location: unknown, extra: Record<string, unknown> = {}) => {
+      const rest: Record<string, unknown> = { ...draft }
+      delete rest.sequence
+      delete rest.start
+      delete rest.end
+      sessionStorage.setItem(KEY, JSON.stringify({ ...rest, location, ...extra, savedAt: Date.now() }))
+    }
+
+    it.each([
+      ['dots', 'NC_000001.1:11..20', 'NC_000001.1', '11', '20'],
+      ['dash', 'chr1:5-9', 'chr1', '5', '9'],
+      ['one base', 'chr1:5', 'chr1', '5', '5'],
+      ['commas', 'NC_000001.1:1,201..1,400', 'NC_000001.1', '1,201', '1,400'],
+      ['spaces', ' chr1 : 5 .. 9 ', 'chr1', '5', '9'],
+      ['a name with colons splits at the last colon', 'HLA:01:5..9', 'HLA:01', '5', '9'],
+      ['a half-typed end', 'chr1:5..', 'chr1', '5', ''],
+      ['a half-typed start', 'chr1:..9', 'chr1', '', '9'],
+      ['only a sequence and a colon', 'chr1:', 'chr1', '', ''],
+      ['no colon', 'chr1', '', '', ''],
+      ['no sequence name', ':5..9', '', '', ''],
+      ['empty', '', '', '', ''],
+      ['two dashes: the positions are left to retype', 'chr1:5-10-20', 'chr1', '', ''],
+      ['two ranges: the positions are left to retype', 'chr1:1..2..3', 'chr1', '', ''],
+    ])('%s', (_name, location, sequence, start, end) => {
+      old(location)
+      expect(take(ACC)).toEqual({ ...draft, sequence, start, end })
+    })
+
+    it('keeps the rest of the draft (id, body, target)', () => {
+      old('chr1:5..9')
+      expect(take(ACC)).toMatchObject({ accession: ACC, id: draft.id, body: draft.body, target: draft.target })
+    })
+
+    it('the new fields win when both are stored', () => {
+      old('chr1:5..9', { sequence: 'NC_000002.1', start: '1', end: '2' })
+      expect(take(ACC)).toMatchObject({ sequence: 'NC_000002.1', start: '1', end: '2' })
+    })
+
+    it('a non-string location without the new fields is dropped', () => {
+      old(7)
+      expect(take(ACC)).toBeUndefined()
+    })
+
+    it('a partly stored set of the new fields falls back to the location', () => {
+      old('chr1:5..9', { sequence: 'x' })
+      expect(take(ACC)).toMatchObject({ sequence: 'chr1', start: '5', end: '9' })
+    })
   })
 
   it('take removes the draft: a second take finds nothing', () => {
@@ -110,9 +165,11 @@ describe('draftStore', () => {
         'range region a string',
         JSON.stringify({ ...draft, savedAt: Date.now(), target: { kind: 'range', region: 'x' } }),
       ],
-      ['missing location', JSON.stringify({ ...draft, savedAt: Date.now(), location: undefined })],
-      ['location a number', JSON.stringify({ ...draft, savedAt: Date.now(), location: 7 })],
-      ['location null', JSON.stringify({ ...draft, savedAt: Date.now(), location: null })],
+      ['missing fields and location', JSON.stringify({ ...draft, savedAt: Date.now(), sequence: undefined })],
+      ['start a number', JSON.stringify({ ...draft, savedAt: Date.now(), start: 7, location: undefined })],
+      ['end null', JSON.stringify({ ...draft, savedAt: Date.now(), end: null, location: undefined })],
+      ['location a number', JSON.stringify({ ...draft, savedAt: Date.now(), sequence: undefined, location: 7 })],
+      ['location null', JSON.stringify({ ...draft, savedAt: Date.now(), sequence: undefined, location: null })],
       [
         'region start a string',
         JSON.stringify({
