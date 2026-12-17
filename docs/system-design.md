@@ -1,8 +1,11 @@
 # Genome Browser: System Design
 
-Draft v0.55 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
+Draft v0.56 · 2026-12-17 · Status: ready to build; spike done, results in `docs/spike-results.md` · Builds on `docs/high-level-design.md` (HLD v0.6)
 
 Legend: **[P]** = in the prototype · **[H]** = when hosted (the pilot lab wants hands-on access, or v2) · **[v2]** = designed now, built later · **[open]** = undecided
+
+**Changes in v0.56:**
+- F5.1a: the tiny test fixture holds a second synthetic assembly, `GCF_000000002.1_tiny2` ("Tinyus secundus": `NC_000011.1` with genes `tinA` and `tinB`, scaffold `NW_000012.1`, no alignment record), so tests can switch genomes. Its organism sorts after the spike's, so the catalog's first entry and the default page stay the spike. The generator is data-driven; the spike's files are unchanged. Nothing imports the second assembly yet (F5.1b).
 
 **Changes in v0.55:**
 - F4.3: e2e for editing on all three browsers (`comments-edit.spec.ts`, one throwaway user): an edit renders its Markdown (line break, bold, a link opening in a new tab with the safe rel), shows "edited" and a two-version history, and the previews show the new text with the Markdown stripped; a visitor sees all of it but no Edit. A script-injection payload in a comment and in its history stays inert in the thread, history, tooltip and in-view list: no scripts, images, frames or event attributes, only http(s) and mailto links, nothing runs, no request leaves the origin, no CSP violation. A conflicting edit keeps the typed text, shows the current version, and saves on the second try. F4 complete.

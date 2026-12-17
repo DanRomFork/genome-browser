@@ -1,0 +1,3 @@
+333b28e1fc6151135879ec9af5e188c8  ./GCF_000000002.1_tiny2_assembly_report.txt
+2dca50709a97709de3667598382e6cef  ./GCF_000000002.1_tiny2_genomic.fna.gz
+c254b8b9758f7ffebeff341970894fb2  ./GCF_000000002.1_tiny2_genomic.gff.gz

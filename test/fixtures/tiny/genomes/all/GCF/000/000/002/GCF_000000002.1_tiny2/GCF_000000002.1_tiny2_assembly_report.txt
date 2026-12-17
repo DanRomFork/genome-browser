@@ -1,0 +1,10 @@
+# Assembly name:  tiny2
+# Organism name:  Tinyus secundus (synthetic)
+# Taxid:          900002
+# Assembly level: Chromosome
+# RefSeq assembly accession: GCF_000000002.1
+# GenBank assembly accession: GCA_000000002.1
+#
+# Sequence-Name	Sequence-Role	Assigned-Molecule	Assigned-Molecule-Location/Type	GenBank-Accn	Relationship	RefSeq-Accn	Assembly-Unit	Sequence-Length	UCSC-style-name
+1	assembled-molecule	1	Chromosome	CM900011.1	=	NC_000011.1	Primary Assembly	4000	chr1
+scaffold12	unplaced-scaffold	na	na	JAAAAA900012.1	=	NW_000012.1	Primary Assembly	600	na
