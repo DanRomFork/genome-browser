@@ -105,6 +105,8 @@ test.describe('comment markers', () => {
   })
 
   test('outside the thread span there is no marker row', async ({ page }) => {
+    // Six hover scans down the track; on a slow runner (WebKit on CI) that exceeds the default 30 s.
+    test.slow()
     // Positive control: in a view that contains the thread, the same scan finds its row, so an empty scan below means
     // something (not a page that never drew).
     await page.goto(URL_AT)

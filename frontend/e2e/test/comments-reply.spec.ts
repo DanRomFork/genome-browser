@@ -119,7 +119,9 @@ test.describe('reply and delete', () => {
     await panel.getByRole('group', { name: 'Delete this comment?' }).getByRole('button', { name: 'Delete' }).click()
     await expect(panel.getByText('This thread has been removed.')).toBeVisible()
     await expect(bodies).toHaveCount(0)
-    await expect.poll(async () => (await view.rowsAt(MID_BP)).length).toBe(0)
+    // One scan hovers down the whole track, which takes seconds on a slow runner (WebKit on CI), so the poll gets room
+    // for several scans.
+    await expect.poll(async () => (await view.rowsAt(MID_BP)).length, { timeout: 20_000 }).toBe(0)
     // A refresh aborts the in-flight markers request on purpose, which the browser reports as failed. The thread's
     // refetch after the last delete is answered 410 on purpose; browsers log that as a console error (the wording
     // differs), but only after that delete.

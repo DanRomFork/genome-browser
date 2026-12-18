@@ -47,13 +47,13 @@ export const isMarkersAbort = (problem: string): boolean =>
  * "Error" (or an object handle).
  * Our code does not log the Firefox one (src logs console.error only in ErrorBoundary, for render errors). WebKit
  * rejects a lazy route chunk that a full page.goto cancels ("Importing a module script failed."); our ErrorBoundary
- * then logs that, with the component stack, on the page being left. WebKit also reports an API fetch that the
- * navigation cancels (assemblies, jbrowse-config) as a page error ending "due to access control checks.". The console forms are matched by text and source
+ * then logs that, with the component stack, on the page being left. WebKit also reports a fetch that the
+ * navigation cancels (assemblies, jbrowse-config, genome files under /data/) as a page error ending "due to access control checks.". The console forms are matched by text and source
  * together, never by the bare word "Error".
  */
 export const isAbortNoise = (problem: string): boolean =>
   /ERR_ABORTED|NS_BINDING_ABORTED|cancelled/i.test(problem) ||
-  /^pageerror: .*\/api\/v1\/[^ ]* due to access control checks\.$/.test(problem) ||
+  /^pageerror: .*\/(api\/v1|data)\/[^ ]* due to access control checks\.$/.test(problem) ||
   /^console: TypeError: Importing a module script failed\./.test(problem) ||
   /^console: (Error|JSHandle@object)( \[[^\]]*\/assets\/(Palette|util|serverSideRenderedBlock)-[^\]/]*\.js:\d+\])?$/.test(
     problem,
