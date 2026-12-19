@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request } from '@playwright/test'
 import { baseURL } from './base-url.ts'
+import { retryOnce } from './retry.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../../..')
@@ -119,7 +120,13 @@ export function buildProbe(): void {
 
 async function boot(): Promise<void> {
   compose(['down', '-v', '--remove-orphans'], { timeoutMs: minutes(3) })
-  compose(['build', 'api', 'cli', 'web'], { timeoutMs: minutes(20) })
+  // The image builds download dependencies (Maven Central, npm); a registry that throttles the runner (HTTP 429) or a
+  // dropped connection fails the whole run, so the build gets one more try after a pause.
+  await retryOnce(
+    'Building the images',
+    () => compose(['build', 'api', 'cli', 'web'], { timeoutMs: minutes(20) }),
+    minutes(1),
+  )
   compose(['up', '-d', '--wait', 'postgres'])
   // The cli must be the first container to mount e2e-data: Docker copies the image's uid-1000 /data into the empty volume.
   compose([
